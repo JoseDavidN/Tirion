@@ -50,8 +50,16 @@ add_dependencies(tirion_rust rust_build)
 add_library(tirion_app STATIC
     app/src/core.h
     app/src/core.cpp
+    app/src/documentview.h
+    app/src/documentview.cpp
+    app/src/icons.h
+    app/src/icons.cpp
     app/src/mainwindow.h
     app/src/mainwindow.cpp
+    app/src/sidebar.h
+    app/src/sidebar.cpp
+    app/src/theme.h
+    app/src/theme.cpp
 )
 target_include_directories(tirion_app PUBLIC app/src PRIVATE crates/tirion-ffi/include)
 target_link_libraries(tirion_app PUBLIC Qt6::Widgets PRIVATE tirion_rust)

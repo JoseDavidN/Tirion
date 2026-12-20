@@ -7,7 +7,8 @@ el archivo cambia en el disco. Alcance y tareas pendientes: `docs/PLAN.md`.
 
 1. **Ligero.** Entre dos soluciones, la que use menos memoria y dependencias.
    Objetivos: menos de 40 MB (PSS), arranque en menos de 0,5 s y CPU cero en reposo.
-2. **Solo visor.** Nunca escribe en el documento ni accede a la red.
+2. **Solo visor.** No accede a la red ni escribe en el documento, con una excepción: marcar
+   y desmarcar tareas.
 3. **Se integra con el sistema.** Usa la paleta, la fuente y los iconos de Qt (`qt6ct`).
 4. **El documento no es de confianza.** Ningún contenido puede ejecutar nada ni cerrar el visor.
 
@@ -16,13 +17,19 @@ el archivo cambia en el disco. Alcance y tareas pendientes: `docs/PLAN.md`.
 ```
 app/                  Ventana: C++23 y Qt6 Widgets
   src/main.cpp          Argumentos, errores de arranque y creación de la ventana
-  src/mainwindow.*      Ventana y vista del documento
+  src/mainwindow.*      Ventana: pestañas, atajos y apertura de documentos
+  src/icons.*           Iconos propios, dibujados con el color de la paleta
+  src/sidebar.*         Panel lateral: árbol de documentos de una carpeta
+  src/documentview.*    Vista del documento: imágenes locales, fondo del código y cambios de tema
+  src/theme.*           Estilo de la ventana y del documento a partir de la paleta
   src/core.*            Única puerta a Rust: convierte a tipos de Qt y libera memoria
   tests/                Pruebas con Qt Test
 crates/tirion-core/   Lógica: Rust sin `unsafe` y sin Qt
   src/document.rs       Lectura del archivo y sus errores
   src/render.rs         Markdown a HTML de Qt
+  src/tasks.rs          Marcar tareas: lo único que escribe en el documento
   src/watch.rs          Vigilancia del archivo (fase 3)
+docs/muestra/         Documento con todos los elementos, para revisar cambios visuales
 crates/tirion-ffi/    Interfaz C entre las dos partes
   src/lib.rs            Único lugar de Rust con `unsafe`
   include/tirion.h      Cabecera escrita a mano
@@ -42,10 +49,14 @@ Las dependencias van en un solo sentido: `app → tirion-ffi → tirion-core`.
   - La memoria que reserva Rust la libera Rust, y en C++ siempre tiene un dueño RAII.
   - Ningún pánico sale de Rust: se atrapa y se devuelve como error.
   - Las rutas cruzan como bytes, porque en Linux pueden no ser UTF-8.
-- **Colores:** el HTML de Rust no lleva colores. Los pone C++ desde `QPalette`; no se
-  escriben colores fijos en el código.
+- **Colores:** el HTML de Rust no lleva colores. Los pone `theme.cpp` desde `QPalette`; no
+  se escriben colores fijos. Los de títulos, negrita, cursiva y código giran el tono del
+  acento y mantienen un contraste mínimo de 4,5 con el fondo.
 - **HTML del documento:** todo texto se escapa en `render.rs` y solo se genera el
-  subconjunto de HTML que admite `QTextDocument`.
+  subconjunto de HTML que admite `QTextDocument`. El anidamiento tiene un límite (`MAX_DEPTH`).
+- **Estilo:** `render.rs` pone clases y `theme.cpp` les da aspecto; se cambian juntos.
+- **Escritura:** solo `tasks.rs`. Cambia los tres bytes de `[ ]` en su sitio, sin reescribir el
+  archivo, y nunca si el contenido difiere del que se muestra.
 - **Hilos:** los widgets solo se tocan desde el hilo principal. El aviso de `watch.rs` llega
   desde su hilo sin datos, y `core.cpp` lo pasa al principal con una conexión en cola.
 - **Sin motor web, QML ni GTK.**

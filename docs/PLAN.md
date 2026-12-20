@@ -1,6 +1,6 @@
 # Plan: Tirion, visor ligero de Markdown para Linux
 
-Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica de Tolkien). Uso: `tirion archivo.md`.
+Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica de Tolkien). Uso: `tirion archivo.md...` o `tirion carpeta`.
 
 ## Decisión técnica
 - **Qt6 Widgets**, sin QML, GTK ni motor web. En una prueba mínima en este equipo usó unos 16 MB (PSS), frente a 55 MB de QML.
@@ -11,13 +11,18 @@ Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica
 ## Alcance de la v1
 - Títulos, énfasis, listas, tareas, citas, código, enlaces, tablas, tachado e imágenes locales.
 - Recarga al guardar desde cualquier editor, conservando la posición de lectura.
+- Panel lateral colapsable (`Ctrl+B`) para navegar por una carpeta, y pestañas.
+- Colores por nivel de título, negrita, cursiva y código, derivados del acento del tema.
 - Zoom, búsqueda con `Ctrl+F` y teclas `j/k`, `g/G`, `q`.
-- Fuera: edición, pestañas, exportar, Mermaid, LaTeX, HTML incrustado (se muestra como texto) e imágenes remotas (no accede a la red).
+- Marcar y desmarcar tareas con un clic; es lo único que modifica el archivo.
+- Fuera: cualquier otra edición, exportar, Mermaid, LaTeX, HTML incrustado (se muestra como texto) e imágenes remotas (no accede a la red).
 
 ## Fases
 1. **Base (hecha):** proyecto, arquitectura en `CLAUDE.md` y ventana con texto enviado desde Rust.
    - Comprobar que la ventana toma los colores de `qt6ct` y medir su memoria.
-2. **Renderizado:** `render.rs`, sin depender de Qt y con pruebas propias; escapa el HTML del documento.
+2. **Renderizado (hecho):** `render.rs`, sin depender de Qt y con pruebas propias; escapa el HTML del documento.
+   - **Navegación (hecha):** panel lateral, pestañas, colores del documento, diseño redondeado e iconos propios.
+   - **Tareas (hecho):** un clic en la casilla cambia `[ ]` por `[x]` en el archivo.
 3. **Tiempo real:** `watch.rs` vigila la carpeta del archivo (inotify) y agrupa eventos unos 100 ms.
    - Soporta editores que guardan reemplazando el archivo (Neovim, VS Code).
    - Si el archivo desaparece, mantiene lo último visible con un aviso y se recupera al volver.

@@ -1,27 +1,258 @@
 #include "mainwindow.h"
 
+#include "core.h"
+#include "documentview.h"
+#include "icons.h"
+#include "sidebar.h"
+#include "theme.h"
+
+#include <QAction>
+#include <QDir>
+#include <QEvent>
 #include <QFileInfo>
-#include <QTextBrowser>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMessageBox>
+#include <QShortcut>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QToolButton>
+#include <QVBoxLayout>
 
 namespace {
-constexpr QSize InitialSize(900, 1000);
-constexpr qreal DocumentMargin = 24;
+
+constexpr QSize InitialSize(1100, 1000);
+constexpr int SidebarWidth = 260;
+constexpr int Gap = 8;
+constexpr QSize TabIconSize(16, 16);
+constexpr QSize ButtonIconSize(20, 20);
+
+// Un «&» suelto subrayaría la letra siguiente en la pestaña
+QString tabTitle(const QString &path)
+{
+    return QFileInfo(path).fileName().replace(u'&', QStringLiteral("&&"));
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , m_view(new QTextBrowser(this))
+    , m_splitter(new QSplitter(this))
+    , m_tabs(new QTabBar)
+    , m_documents(new QStackedWidget)
+    , m_toggleSidebar(new QAction(icons::get(icons::Shape::Panel), QStringLiteral("Panel lateral"), this))
 {
-    m_view->setFrameShape(QFrame::NoFrame);
-    m_view->setOpenLinks(false);
-    m_view->setUndoRedoEnabled(false);
-    m_view->document()->setDocumentMargin(DocumentMargin);
-    setCentralWidget(m_view);
+    m_toggleSidebar->setCheckable(true);
+    m_toggleSidebar->setShortcut(Qt::CTRL | Qt::Key_B);
+    m_toggleSidebar->setToolTip(QStringLiteral("Panel lateral (Ctrl+B)"));
+    connect(m_toggleSidebar, &QAction::toggled, this, &MainWindow::setSidebarVisible);
+
+    // En la ventana y no en las pestañas, para que sirvan con el foco en el panel
+    const auto addShortcut = [this](const QKeySequence &keys, auto action) {
+        auto *shortcut = new QShortcut(keys, this);
+        connect(shortcut, &QShortcut::activated, this, action);
+    };
+    addShortcut(QKeySequence::Close, [this] { closeTab(m_tabs->currentIndex()); });
+    addShortcut(Qt::CTRL | Qt::Key_Tab, [this] { switchTab(1); });
+    addShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab, [this] { switchTab(-1); });
+
+    m_splitter->addWidget(createDocumentArea());
+    m_splitter->setStretchFactor(0, 1);
+    m_splitter->setChildrenCollapsible(false);
+    m_splitter->setHandleWidth(Gap);
+    setCentralWidget(m_splitter);
+    setStyleSheet(theme::windowStyleSheet(QGuiApplication::palette()));
     resize(InitialSize);
 }
 
-void MainWindow::showDocument(const QString &path, const QString &html)
+// Cabecera con el botón del panel y las pestañas, sobre una tarjeta con el documento
+QWidget *MainWindow::createDocumentArea()
 {
-    setWindowTitle(QFileInfo(path).fileName());
-    m_view->setHtml(html);
+    auto *toggleButton = new QToolButton;
+    toggleButton->setDefaultAction(m_toggleSidebar);
+    toggleButton->setIconSize(ButtonIconSize);
+
+    m_tabs->setDrawBase(false);
+    m_tabs->setExpanding(false);
+    m_tabs->setMovable(true);
+    m_tabs->setElideMode(Qt::ElideRight);
+    m_tabs->setIconSize(TabIconSize);
+    m_tabs->setFocusPolicy(Qt::NoFocus);
+    connect(m_tabs, &QTabBar::currentChanged, this, &MainWindow::updateCurrentDocument);
+
+    auto *header = new QHBoxLayout;
+    header->setSpacing(Gap);
+    header->addWidget(toggleButton);
+    header->addWidget(m_tabs, 1);
+
+    auto *emptyMessage = new QLabel(QStringLiteral("Elige un documento en el panel lateral"));
+    emptyMessage->setAlignment(Qt::AlignCenter);
+    emptyMessage->setForegroundRole(QPalette::PlaceholderText);
+    m_documents->addWidget(emptyMessage);
+
+    auto *card = new QFrame;
+    card->setObjectName(QStringLiteral("card"));
+    auto *cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(Gap, Gap, Gap / 2, Gap);
+    cardLayout->addWidget(m_documents);
+
+    auto *area = new QWidget;
+    auto *layout = new QVBoxLayout(area);
+    layout->setContentsMargins(Gap, Gap, Gap, Gap);
+    layout->setSpacing(Gap);
+    layout->addLayout(header);
+    layout->addWidget(card, 1);
+    return area;
+}
+
+std::expected<void, QString> MainWindow::openDocument(const QString &path, OpenIn target)
+{
+    const QString absolutePath = QFileInfo(path).absoluteFilePath();
+    for (int tab = 0; tab < m_tabs->count(); ++tab) {
+        if (viewAt(tab)->path() == absolutePath) {
+            m_tabs->setCurrentIndex(tab);
+            return {};
+        }
+    }
+
+    const auto html = core::loadHtml(absolutePath);
+    if (!html)
+        return std::unexpected(html.error());
+
+    DocumentView *view = currentView();
+    if (!view || target == OpenIn::NewTab)
+        view = addTab();
+    view->showDocument(absolutePath, *html);
+    const int tab = m_tabs->currentIndex();
+    m_tabs->setTabText(tab, tabTitle(absolutePath));
+    m_tabs->setTabToolTip(tab, absolutePath);
+    updateCurrentDocument();
+    return {};
+}
+
+DocumentView *MainWindow::addTab()
+{
+    auto *view = new DocumentView;
+    m_documents->addWidget(view);
+    connect(view, &DocumentView::taskClicked, this, [this, view](int task) { toggleTask(view, task); });
+
+    const int tab = m_tabs->addTab(icons::get(icons::Shape::Document), QString());
+    m_tabs->setTabData(tab, QVariant::fromValue(view));
+
+    auto *closeButton = new QToolButton;
+    closeButton->setIcon(icons::get(icons::Shape::Close));
+    closeButton->setIconSize(TabIconSize);
+    closeButton->setAutoRaise(true); // ilumina el icono al pasar el ratón
+    closeButton->setToolTip(QStringLiteral("Cerrar (Ctrl+W)"));
+    connect(closeButton, &QToolButton::clicked, view, [this, view] { closeTab(tabOf(view)); });
+    m_tabs->setTabButton(tab, QTabBar::RightSide, closeButton);
+
+    m_tabs->setCurrentIndex(tab);
+    return view;
+}
+
+void MainWindow::toggleTask(DocumentView *view, int task)
+{
+    const auto html = core::toggleTask(view->path(), view->html(), task);
+    if (html)
+        view->refresh(*html);
+    else
+        QMessageBox::warning(this, QFileInfo(view->path()).fileName(), html.error());
+}
+
+void MainWindow::openFolder(const QString &path)
+{
+    const QString folder = QFileInfo(path).absoluteFilePath();
+    if (m_sidebar)
+        m_sidebar->setFolder(folder);
+    else
+        createSidebar(folder);
+    m_toggleSidebar->setChecked(true);
+    updateCurrentDocument();
+}
+
+DocumentView *MainWindow::currentView() const
+{
+    return viewAt(m_tabs->currentIndex());
+}
+
+DocumentView *MainWindow::viewAt(int tab) const
+{
+    return m_tabs->tabData(tab).value<DocumentView *>();
+}
+
+int MainWindow::tabOf(const DocumentView *view) const
+{
+    for (int tab = 0; tab < m_tabs->count(); ++tab) {
+        if (viewAt(tab) == view)
+            return tab;
+    }
+    return -1;
+}
+
+void MainWindow::closeTab(int tab)
+{
+    if (DocumentView *view = viewAt(tab)) {
+        m_tabs->removeTab(tab);
+        m_documents->removeWidget(view);
+        view->deleteLater();
+        updateCurrentDocument();
+    }
+}
+
+void MainWindow::switchTab(int step)
+{
+    if (const int count = m_tabs->count(); count > 0)
+        m_tabs->setCurrentIndex((m_tabs->currentIndex() + step + count) % count);
+}
+
+void MainWindow::updateCurrentDocument()
+{
+    DocumentView *view = currentView();
+    if (view)
+        m_documents->setCurrentWidget(view);
+    else
+        m_documents->setCurrentIndex(0); // mensaje de ventana vacía
+    setWindowTitle(view ? QFileInfo(view->path()).fileName() : QString());
+    if (m_sidebar)
+        m_sidebar->selectDocument(view ? view->path() : QString());
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() != QEvent::PaletteChange)
+        return;
+    // Aplicar un estilo puede volver a lanzar este evento: solo si cambia algo
+    const QString style = theme::windowStyleSheet(QGuiApplication::palette());
+    if (style != styleSheet())
+        setStyleSheet(style);
+}
+
+void MainWindow::setSidebarVisible(bool visible)
+{
+    if (visible && !m_sidebar) {
+        const DocumentView *view = currentView();
+        createSidebar(view ? QFileInfo(view->path()).absolutePath() : QDir::currentPath());
+        updateCurrentDocument();
+    }
+    if (m_sidebar)
+        m_sidebar->setVisible(visible);
+}
+
+void MainWindow::createSidebar(const QString &folder)
+{
+    m_sidebar = new Sidebar;
+    m_sidebar->setFolder(folder);
+    m_splitter->insertWidget(0, m_sidebar);
+    m_splitter->setStretchFactor(0, 0);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setSizes({SidebarWidth, width() - SidebarWidth});
+    connect(m_sidebar, &Sidebar::documentRequested, this, [this](const QString &path, bool newTab) {
+        const auto opened = openDocument(path, newTab ? OpenIn::NewTab : OpenIn::CurrentTab);
+        if (!opened)
+            QMessageBox::warning(this, QFileInfo(path).fileName(), opened.error());
+    });
 }

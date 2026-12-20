@@ -47,35 +47,23 @@ impl From<io::Error> for LoadError {
 
 /// Lee el archivo completo. Los bytes que no son UTF-8 se sustituyen por «�».
 pub fn read(path: &Path) -> Result<String, LoadError> {
+    let bytes = read_bytes(path)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Lee los bytes exactos del archivo.
+pub fn read_bytes(path: &Path) -> Result<Vec<u8>, LoadError> {
     // Abrir una tubería sin escritor bloquearía la ventana
     if !fs::metadata(path)?.is_file() {
         return Err(LoadError::NotAFile);
     }
-    let bytes = fs::read(path)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(fs::read(path)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    /// Archivo temporal que se borra al terminar la prueba.
-    struct TempFile(PathBuf);
-
-    impl TempFile {
-        fn new(name: &str, contents: &[u8]) -> Self {
-            let path = std::env::temp_dir().join(format!("tirion-{}-{name}", std::process::id()));
-            fs::write(&path, contents).unwrap();
-            Self(path)
-        }
-    }
-
-    impl Drop for TempFile {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
-        }
-    }
+    use crate::testing::TempFile;
 
     #[test]
     fn reads_utf8() {

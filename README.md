@@ -1,12 +1,12 @@
 # Tirion
 
 Visor ligero de Markdown para Linux, hecho con Qt Widgets y Rust. Solo muestra
-documentos, no los edita.
+documentos; lo único que modifica en ellos son las casillas de las tareas.
 
 El nombre significa «gran atalaya» en quenya, la lengua élfica de Tolkien.
 
-**Estado:** en desarrollo. Abre archivos y muestra su texto sin formato. Lo
-pendiente está en [docs/PLAN.md](docs/PLAN.md).
+**Estado:** en desarrollo. Muestra documentos con formato, pero todavía no se
+actualiza solo al guardar el archivo. Lo pendiente está en [docs/PLAN.md](docs/PLAN.md).
 
 ## Compilar
 
@@ -16,7 +16,19 @@ En Arch: `qt6-base rust cmake ninja gcc`.
 ```bash
 cmake -S . -B build -G Ninja
 cmake --build build
-./build/tirion archivo.md
+./build/tirion archivo.md   # uno o varios archivos, en pestañas
+./build/tirion carpeta      # con el panel lateral
 ```
+
+## Uso
+
+| Acción | Cómo |
+|---|---|
+| Mostrar u ocultar el panel lateral | `Ctrl+B` o el botón a la izquierda de las pestañas |
+| Abrir en la pestaña actual | Clic en el panel, o `Intro` |
+| Abrir en otra pestaña | Clic central o `Ctrl`+clic |
+| Cambiar de pestaña | `Ctrl+Tab` |
+| Marcar o desmarcar una tarea | Clic en la casilla; se guarda en el archivo |
+| Cerrar la pestaña | `Ctrl+W` |
 
 Para comprobar el proyecto completo: `./scripts/verificar.sh`.

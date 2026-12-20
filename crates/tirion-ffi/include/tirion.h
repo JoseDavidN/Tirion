@@ -24,6 +24,13 @@ typedef struct TirionText {
    casos hay que liberar out. path son los bytes de la ruta; no puede ser NULL. */
 TirionStatus tirion_load_html(const uint8_t *path, size_t path_len, TirionText *out);
 
+/* Marca o desmarca la tarea task-N del HTML y deja en out el HTML actualizado o el
+   mensaje de error. Si el archivo ya no corresponde a shown_html, no lo modifica.
+   Ningún puntero puede ser NULL. */
+TirionStatus tirion_toggle_task(const uint8_t *path, size_t path_len,
+                                const uint8_t *shown_html, size_t shown_html_len,
+                                size_t task, TirionText *out);
+
 void tirion_text_free(TirionText text);
 
 #ifdef __cplusplus

@@ -1,0 +1,55 @@
+# Documento de muestra
+
+Texto con **negrita**, *cursiva*, ***ambas***, ~~tachado~~, `código` y un
+[enlace](https://example.com). Esta línea sigue en el mismo párrafo.  
+Esta empieza tras un salto.
+
+## Listas
+
+- Uno
+  - Dos
+    - Tres
+- Cuatro
+
+3. Empieza en tres
+4. Cuatro
+
+- [x] Tarea hecha
+- [ ] Tarea pendiente
+
+## Cita
+
+> Una cita con **énfasis**.
+>
+> > Y otra dentro.
+
+## Código
+
+```rust
+fn main() {
+    println!("<hola> & adiós");
+
+    let larga = "una línea muy larga que no cabe en el ancho de la ventana y por eso tiene que partirse en dos";
+}
+```
+
+## Tabla
+
+| Izquierda | Centro | Derecha |
+|-----------|:------:|--------:|
+| ñandú     | `a`    |      10 |
+| **b**     | 日本   |    2000 |
+
+---
+
+### Imágenes
+
+![Imagen local](imagen.png)
+
+![Imagen que no existe](falta.png)
+
+![Imagen remota](https://example.com/a.png)
+
+#### HTML incrustado
+
+<div align="center">Se muestra como <b>texto</b></div>

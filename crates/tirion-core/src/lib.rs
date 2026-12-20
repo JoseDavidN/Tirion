@@ -4,10 +4,14 @@
 
 mod document;
 mod render;
+mod tasks;
+#[cfg(test)]
+mod testing;
 
 use std::path::Path;
 
 pub use document::LoadError;
+pub use tasks::{ToggleError, toggle as toggle_task};
 
 /// Lee el archivo y lo devuelve como texto enriquecido para la ventana.
 ///
@@ -15,5 +19,5 @@ pub use document::LoadError;
 ///
 /// Devuelve [`LoadError`] si la ruta no es un archivo que se pueda leer.
 pub fn load_html(path: &Path) -> Result<String, LoadError> {
-    document::read(path).map(|markdown| render::to_html(&markdown))
+    document::read(path).map(|markdown| render::render(&markdown).html)
 }

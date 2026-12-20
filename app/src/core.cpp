@@ -27,18 +27,42 @@ private:
     TirionText m_text{};
 };
 
+const uint8_t *data(const QByteArray &bytes)
+{
+    return reinterpret_cast<const uint8_t *>(bytes.constData());
+}
+
+size_t size(const QByteArray &bytes)
+{
+    return static_cast<size_t>(bytes.size());
+}
+
+std::expected<QString, QString> result(TirionStatus status, const Text &text)
+{
+    if (status != TIRION_OK)
+        return std::unexpected(text.toString());
+    return text.toString();
+}
+
 } // namespace
 
 std::expected<QString, QString> loadHtml(const QString &path)
 {
     const QByteArray bytes = QFile::encodeName(path);
     Text text;
-    const TirionStatus status = tirion_load_html(
-        reinterpret_cast<const uint8_t *>(bytes.constData()),
-        static_cast<size_t>(bytes.size()), text.out());
-    if (status != TIRION_OK)
-        return std::unexpected(text.toString());
-    return text.toString();
+    const TirionStatus status = tirion_load_html(data(bytes), size(bytes), text.out());
+    return result(status, text);
+}
+
+std::expected<QString, QString> toggleTask(const QString &path, const QString &shownHtml, int task)
+{
+    const QByteArray bytes = QFile::encodeName(path);
+    const QByteArray shown = shownHtml.toUtf8();
+    Text text;
+    const TirionStatus status = tirion_toggle_task(data(bytes), size(bytes), data(shown),
+                                                   size(shown), static_cast<size_t>(task),
+                                                   text.out());
+    return result(status, text);
 }
 
 } // namespace core
