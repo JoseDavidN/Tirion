@@ -29,6 +29,8 @@ crates/tirion-core/   Lógica: Rust sin `unsafe` y sin Qt
   src/document.rs       Lectura del archivo y sus errores
   src/render.rs         Markdown a HTML de Qt
   src/html.rs           Etiquetas HTML admitidas en el documento
+  src/highlight.rs      Partes del código que llevan color
+  src/languages.rs      Tabla de lenguajes que se colorean
   src/sections.rs       Secciones a las que llevan los enlaces `#…`
   src/tasks.rs          Marcar tareas: lo único que escribe en el documento
   src/watch.rs          Aviso cuando cambia un documento abierto
@@ -107,7 +109,7 @@ cmake -S . -B build -G Ninja && cmake --build build   # compilar
 
 ## Marca
 
-Tirion comparte familia con Mitis y StarCode Panel. El icono (`packaging/tirion.svg`) es una torre
+Tirion comparte familia con Mitis y StartCode Panel. El icono (`packaging/tirion.svg`) es una torre
 en forma de T con una lámpara, por el significado del nombre. Usa el marco, los degradados
 (`#2a1352 → #4a1438` y `#a855f7 → #ec4899`), la tinta `#f4f1ff` y el trazo de 14 de Mitis.
 

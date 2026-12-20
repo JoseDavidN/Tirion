@@ -3,7 +3,9 @@
 #![forbid(unsafe_code)]
 
 mod document;
+mod highlight;
 mod html;
+mod languages;
 mod render;
 mod sections;
 mod tasks;

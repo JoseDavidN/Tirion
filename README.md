@@ -20,6 +20,7 @@ editor. Escribes en Neovim, VS Code o el que prefieras, y lees en Tirion.
 - **Lectura en vivo:** refleja cada guardado sin perder el punto por el que ibas.
 - **Carpetas y pestañas:** un panel lateral para moverte entre documentos y varios abiertos a la vez.
 - **Tareas:** un clic en una casilla la marca en el propio archivo.
+- **Código con color:** en más de veinte lenguajes, con los tonos de tu tema.
 - **Enlaces y búsqueda:** salta entre documentos y secciones, y busca en lo que lees.
 - **Tu tema:** toma los colores del sistema, claros u oscuros.
 
@@ -47,6 +48,9 @@ Una atalaya sirve para ver. No labra los campos que vigila ni necesita ser un pa
 - **Parte de tu escritorio.** Hecho para Linux, con sus colores, sus tipografías y sus costumbres.
 
 ## Instalación
+
+> **Solo se ha probado en Amatista**, un escritorio sobre Arch Linux con Hyprland. No se sabe cómo se
+> comporta en otras distribuciones de Linux ni en otros escritorios.
 
 ### Requisitos
 
@@ -146,4 +150,4 @@ terminado un cambio:
 [GPL-3.0](LICENSE). Incluye [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) (MIT) y
 [notify](https://github.com/notify-rs/notify) (CC0) para interpretar Markdown y vigilar los archivos.
 
-Tirion es de la misma casa que Mitis, el navegador ligero, y StarCode Panel.
+Tirion es de la misma casa que Mitis, el navegador ligero, y StartCode Panel.

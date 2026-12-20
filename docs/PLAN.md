@@ -37,4 +37,4 @@ Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica
 
 ## Notas
 - "Tiempo real" significa al guardar: los cambios sin guardar en el editor no se verían.
-- El resaltado de sintaxis en bloques de código queda para la v2.
+- **Color del código (hecho):** `highlight.rs` y `languages.rs`, sin dependencias. Se descartaron KSyntaxHighlighting (10,5 MB instalada) y `syntect` por su peso. No analiza la gramática: un lenguaje desconocido se muestra sin color.

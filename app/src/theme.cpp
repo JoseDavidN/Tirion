@@ -23,6 +23,11 @@ constexpr std::array<int, 6> HeadingHueShifts{0, 56, -64, -129, 134, -40};
 constexpr int StrongHueShift = 110;
 constexpr int EmphasisHueShift = -64;
 constexpr int CodeHueShift = 134;
+// Partes de los bloques de código
+constexpr int KeywordHueShift = 56;
+constexpr int NameHueShift = -64;
+constexpr int StringHueShift = -129;
+constexpr int ConstantHueShift = 134;
 
 // Mínimo de WCAG AA para texto normal
 constexpr double MinContrast = 4.5;
@@ -171,6 +176,15 @@ QString documentStyleSheet(const QPalette &palette)
                       accent(palette, CodeHueShift).name(),
                       palette.color(QPalette::Window).name(),
                       accent(palette, 0).name());
+
+    // Clases de color_class() en render.rs
+    style += QStringLiteral("span.comment { color: %1; } span.keyword { color: %2; } span.name { color: %3; }"
+                            "span.string { color: %4; } span.constant { color: %5; }")
+                 .arg(blend(palette.color(QPalette::Window), text, QuoteTextStrength).name(),
+                      accent(palette, KeywordHueShift).name(),
+                      accent(palette, NameHueShift).name(),
+                      accent(palette, StringHueShift).name(),
+                      accent(palette, ConstantHueShift).name());
 
     // Dentro de un título, la negrita y la cursiva conservan el color del título
     int level = 1;

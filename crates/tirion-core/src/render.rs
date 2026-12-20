@@ -1,11 +1,15 @@
 //! Conversión de Markdown al subconjunto de HTML que admite Qt.
 //!
-//! El resultado no lleva colores ni medidas: usa clases (`code`, `quote`, `grid`)
-//! a las que la ventana da estilo con la paleta del sistema.
+//! El resultado no lleva colores ni medidas: usa clases (`code`, `quote`, `grid`
+//! y las de [`color_class`]) a las que la ventana da estilo con la paleta del sistema.
 
+use crate::highlight::{self, Kind};
 use crate::html::{self, Align, Element, Token};
+use crate::languages;
 
-use pulldown_cmark::{Alignment, Event, HeadingLevel, OffsetIter, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, CodeBlockKind, Event, HeadingLevel, OffsetIter, Options, Parser, Tag, TagEnd,
+};
 
 /// Niveles de anidamiento que se dibujan. Qt recorre el documento de forma
 /// recursiva y un archivo con miles de niveles agotaría la pila.
@@ -73,7 +77,8 @@ impl<'a> Renderer<'a> {
         let mut outer_html = Vec::new();
         while let Some((event, range)) = self.events.next() {
             match event {
-                // Estos dos leen también su final
+                // Estos tres leen también su final
+                Event::Start(Tag::CodeBlock(kind)) => self.code_block(&kind),
                 Event::Start(Tag::HtmlBlock) => {
                     self.html_block(outer_html.last().copied().unwrap_or(0));
                 }
@@ -139,10 +144,6 @@ impl<'a> Renderer<'a> {
                 self.block_depth += 1;
                 self.open_block("<table class=\"quote\" width=\"100%\"><tr><td class=\"quote\">");
             }
-            Tag::CodeBlock(_) => {
-                self.html
-                    .push_str("<table class=\"code\" width=\"100%\"><tr><td class=\"code\"><pre>");
-            }
             Tag::List(first) => {
                 self.block_depth += 1;
                 match first {
@@ -194,13 +195,6 @@ impl<'a> Renderer<'a> {
             TagEnd::BlockQuote(_) => {
                 self.close_block("</td></tr></table>");
                 self.block_depth -= 1;
-            }
-            TagEnd::CodeBlock => {
-                // El salto final del bloque dibujaría una línea vacía
-                if self.html.ends_with('\n') {
-                    self.html.pop();
-                }
-                self.html.push_str("</pre></td></tr></table>");
             }
             TagEnd::List(ordered) => {
                 self.close_block(if ordered { "</ol>" } else { "</ul>" });
@@ -300,6 +294,48 @@ impl<'a> Renderer<'a> {
         } else {
             push_escaped(&mut self.html, text);
         }
+    }
+
+    /// Bloque de código, con color si se conoce su lenguaje.
+    fn code_block(&mut self, kind: &CodeBlockKind) {
+        let mut code = String::new();
+        for (event, _) in self.events.by_ref() {
+            match event {
+                Event::Text(text) => code.push_str(&text),
+                Event::End(TagEnd::CodeBlock) => break,
+                _ => {}
+            }
+        }
+        // El salto final del bloque dibujaría una línea vacía
+        let code = code.strip_suffix('\n').unwrap_or(&code);
+        let language = match kind {
+            // Tras el nombre puede haber opciones: `rust,ignore`, `js {1,3}`
+            CodeBlockKind::Fenced(info) => info.split([' ', ',', '{']).next(),
+            CodeBlockKind::Indented => None,
+        };
+
+        self.html
+            .push_str("<table class=\"code\" width=\"100%\"><tr><td class=\"code\"><pre>");
+        match language.and_then(languages::find) {
+            Some(language) => {
+                for (kind, text) in highlight::tokenize(code, language) {
+                    self.colored(kind, text);
+                }
+            }
+            None => push_escaped(&mut self.html, code),
+        }
+        self.html.push_str("</pre></td></tr></table>");
+    }
+
+    fn colored(&mut self, kind: Kind, text: &str) {
+        let Some(class) = color_class(kind) else {
+            return push_escaped(&mut self.html, text);
+        };
+        self.html.push_str("<span class=\"");
+        self.html.push_str(class);
+        self.html.push_str("\">");
+        push_escaped(&mut self.html, text);
+        self.html.push_str("</span>");
     }
 
     /// Bloque de HTML. Si no tiene nada que se admita, se muestra su código.
@@ -433,6 +469,18 @@ fn image_source(url: &str) -> ImageSource {
         None | Some("file") => ImageSource::Local,
         Some("http" | "https") => ImageSource::Web,
         Some(_) => ImageSource::Unsupported,
+    }
+}
+
+/// Clase de cada parte del código. `theme.cpp` les da color.
+fn color_class(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Plain => None,
+        Kind::Comment => Some("comment"),
+        Kind::String => Some("string"),
+        Kind::Keyword => Some("keyword"),
+        Kind::Name => Some("name"),
+        Kind::Constant => Some("constant"),
     }
 }
 
@@ -636,8 +684,18 @@ mod tests {
 
     #[test]
     fn keeps_code_block_text() {
-        let html = to_html("```rust\nfn a() {\n\n    b::<T>();\n}\n```");
+        let html = to_html("```\nfn a() {\n\n    b::<T>();\n}\n```");
         assert!(html.contains("<pre>fn a() {\n\n    b::&lt;T&gt;();\n}</pre>"));
+    }
+
+    #[test]
+    fn colors_known_languages() {
+        let html = to_html("> ```RUST,ignore\n> let a = \"<b>\";\n> ```");
+        assert!(html.contains(
+            "<pre><span class=\"keyword\">let</span> a = <span class=\"string\">&quot;&lt;b&gt;&quot;</span>;</pre>"
+        ));
+        assert!(to_html("```otro\nlet a\n```").contains("<pre>let a</pre>"));
+        assert!(to_html("```\n```").contains("<pre></pre>"));
     }
 
     #[test]

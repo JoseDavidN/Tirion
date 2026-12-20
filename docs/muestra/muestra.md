@@ -33,6 +33,22 @@ fn main() {
 }
 ```
 
+```bash
+# Comentario
+sudo nft -f /etc/nftables.conf && echo "Listo: $USER" | tee -a registro.txt
+```
+
+```yaml
+servicio:
+  puerto: 8080
+  activo: true
+  nombre: "tirion"
+```
+
+```
+Sin lenguaje, sin color
+```
+
 ## Tabla
 
 | Izquierda | Centro | Derecha |

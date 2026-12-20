@@ -1,7 +1,7 @@
 # Tirion para Arch Linux, compilado desde el último commit de este repositorio.
 #
 # Uso: cd packaging && makepkg -si
-# Cuando el código esté publicado, basta con cambiar `source` por su dirección.
+# Amatista lo instala desde su propio repositorio, con las versiones publicadas.
 
 pkgname=tirion-git
 pkgver=0.1.0.r0.g0000000

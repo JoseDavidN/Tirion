@@ -176,6 +176,21 @@ private slots:
         QVERIFY(colorAt(frames.at(0), 400, 5) != background); // cita
     }
 
+    void colorsCode()
+    {
+        DocumentView view;
+        show(view, "```bash\necho 'a' # b\n```\n\n```otro\necho c\n```");
+        QCOMPARE(view.toPlainText().count(QStringLiteral("echo")), 2);
+        const auto color = [&view](const QString &text) {
+            return view.document()->find(text).charFormat().foreground().color();
+        };
+        const QSet<QRgb> colors{color(QStringLiteral("echo")).rgb(),
+                                color(QStringLiteral("'a'")).rgb(),
+                                color(QStringLiteral("# b")).rgb(),
+                                color(QStringLiteral("echo c")).rgb()};
+        QCOMPARE(colors.size(), 4);
+    }
+
     void restylesOnPaletteChange()
     {
         const QPalette original = QGuiApplication::palette();
