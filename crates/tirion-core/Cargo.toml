@@ -3,6 +3,7 @@ name = "tirion-core"
 description = "Lógica de Tirion: lectura y conversión de Markdown"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

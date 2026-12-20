@@ -8,7 +8,7 @@ pkgver=0.1.0.r0.g0000000
 pkgrel=1
 pkgdesc='Visor ligero de Markdown'
 arch=('x86_64' 'aarch64')
-license=('unknown') # pendiente: el proyecto aún no tiene licencia
+license=('GPL-3.0-only')
 depends=('qt6-base' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
 makedepends=('git' 'cmake' 'ninja' 'rust')
 optdepends=('qt6-wayland: ventana nativa en Wayland')
@@ -43,4 +43,5 @@ check() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 tirion/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
