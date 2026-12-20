@@ -1,0 +1,35 @@
+# Plan: Tirion, visor ligero de Markdown para Linux
+
+Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica de Tolkien). Uso: `tirion archivo.md`.
+
+## Decisión técnica
+- **Qt6 Widgets**, sin QML, GTK ni motor web. En una prueba mínima en este equipo usó unos 16 MB (PSS), frente a 55 MB de QML.
+- **Rust** para la lógica: leer, convertir Markdown (`pulldown-cmark`) y vigilar el archivo (`notify`). Se compila como biblioteca estática con interfaz C.
+- **Capa mínima de C++** para la ventana: un `QTextBrowser` de solo lectura que muestra el texto enriquecido generado por Rust. Se compila con CMake, como Mitis.
+- **Tema:** colores tomados de la paleta del sistema (`qt6ct`), sin copiar la paleta de Amatista. Si cambia el tema, el visor lo sigue.
+
+## Alcance de la v1
+- Títulos, énfasis, listas, tareas, citas, código, enlaces, tablas, tachado e imágenes locales.
+- Recarga al guardar desde cualquier editor, conservando la posición de lectura.
+- Zoom, búsqueda con `Ctrl+F` y teclas `j/k`, `g/G`, `q`.
+- Fuera: edición, pestañas, exportar, Mermaid, LaTeX, HTML incrustado (se muestra como texto) e imágenes remotas (no accede a la red).
+
+## Fases
+1. **Base (hecha):** proyecto, arquitectura en `CLAUDE.md` y ventana con texto enviado desde Rust.
+   - Comprobar que la ventana toma los colores de `qt6ct` y medir su memoria.
+2. **Renderizado:** `render.rs`, sin depender de Qt y con pruebas propias; escapa el HTML del documento.
+3. **Tiempo real:** `watch.rs` vigila la carpeta del archivo (inotify) y agrupa eventos unos 100 ms.
+   - Soporta editores que guardan reemplazando el archivo (Neovim, VS Code).
+   - Si el archivo desaparece, mantiene lo último visible con un aviso y se recupera al volver.
+4. **Uso diario:** zoom, búsqueda, atajos, enlaces web en el navegador y enlaces a otros `.md` en el visor.
+5. **Instalación:** `.desktop`, icono, README y `PKGBUILD`. Publicarlo en el repo `[amatista]` o hacerlo predeterminado para `.md` (hoy `amatista-nvim`) se decide aparte.
+
+## Verificación
+- Documento de muestra con todos los elementos, más casos vacío, UTF-8 inválido y archivo de 1 MB.
+- Recarga: escritura directa, reemplazo, borrado y guardados rápidos seguidos.
+- Memoria: objetivo de menos de 40 MB (PSS) con un documento normal, y que no crezca tras 100 recargas.
+- Arranque en menos de 0,5 s y CPU en reposo cero.
+
+## Notas
+- "Tiempo real" significa al guardar: los cambios sin guardar en el editor no se verían.
+- El resaltado de sintaxis en bloques de código queda para la v2.

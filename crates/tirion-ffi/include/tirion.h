@@ -1,0 +1,31 @@
+/* Interfaz C de la lógica en Rust. Debe coincidir con crates/tirion-ffi/src/lib.rs.
+   Solo la incluye app/src/core.cpp. */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum TirionStatus {
+    TIRION_OK = 0,
+    TIRION_ERROR = 1,
+} TirionStatus;
+
+/* Texto UTF-8 de Rust, sin '\0' final. Se libera con tirion_text_free. */
+typedef struct TirionText {
+    uint8_t *data;
+    size_t len;
+} TirionText;
+
+/* Deja en out el HTML del documento o, si falla, el mensaje de error. En los dos
+   casos hay que liberar out. path son los bytes de la ruta; no puede ser NULL. */
+TirionStatus tirion_load_html(const uint8_t *path, size_t path_len, TirionText *out);
+
+void tirion_text_free(TirionText text);
+
+#ifdef __cplusplus
+}
+#endif

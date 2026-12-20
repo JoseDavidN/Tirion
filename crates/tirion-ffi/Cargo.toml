@@ -1,0 +1,16 @@
+[package]
+name = "tirion-ffi"
+description = "Interfaz C de tirion-core para la ventana"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tirion"
+crate-type = ["staticlib"]
+
+[dependencies]
+tirion-core = { path = "../tirion-core" }
+
+[lints]
+workspace = true
