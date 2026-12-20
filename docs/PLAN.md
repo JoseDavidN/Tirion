@@ -23,7 +23,7 @@ Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica
 2. **Renderizado (hecho):** `render.rs`, sin depender de Qt y con pruebas propias; escapa el HTML del documento.
    - **Navegación (hecha):** panel lateral, pestañas, colores del documento, diseño redondeado e iconos propios.
    - **Tareas (hecho):** un clic en la casilla cambia `[ ]` por `[x]` en el archivo.
-3. **Tiempo real:** `watch.rs` vigila la carpeta del archivo (inotify) y agrupa eventos unos 100 ms.
+3. **Tiempo real (hecho):** `watch.rs` vigila la carpeta del archivo (inotify) y agrupa eventos unos 100 ms.
    - Soporta editores que guardan reemplazando el archivo (Neovim, VS Code).
    - Si el archivo desaparece, mantiene lo último visible con un aviso y se recupera al volver.
 4. **Uso diario:** zoom, búsqueda, atajos, enlaces web en el navegador y enlaces a otros `.md` en el visor.

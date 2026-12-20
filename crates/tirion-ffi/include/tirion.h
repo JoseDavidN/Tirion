@@ -33,6 +33,18 @@ TirionStatus tirion_toggle_task(const uint8_t *path, size_t path_len,
 
 void tirion_text_free(TirionText text);
 
+/* Avisa cuando cambia en el disco algún archivo vigilado, sin decir cuál. El aviso
+   llega desde otro hilo. El vigilante se usa desde un solo hilo. */
+typedef struct TirionWatcher TirionWatcher;
+typedef void (*TirionCallback)(void *context);
+
+/* Devuelve NULL si el sistema no permite vigilar. */
+TirionWatcher *tirion_watcher_new(TirionCallback callback, void *context);
+TirionStatus tirion_watcher_add(TirionWatcher *watcher, const uint8_t *path, size_t path_len);
+void tirion_watcher_remove(TirionWatcher *watcher, const uint8_t *path, size_t path_len);
+/* Al volver no habrá más avisos. Admite NULL. */
+void tirion_watcher_free(TirionWatcher *watcher);
+
 #ifdef __cplusplus
 }
 #endif

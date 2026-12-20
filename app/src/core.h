@@ -1,9 +1,12 @@
 // Acceso a la lógica en Rust con tipos de Qt.
 #pragma once
 
+#include <QObject>
 #include <QString>
 
 #include <expected>
+
+struct TirionWatcher;
 
 namespace core {
 
@@ -13,5 +16,25 @@ std::expected<QString, QString> loadHtml(const QString &path);
 // Marca o desmarca una tarea en el archivo y devuelve el HTML actualizado.
 // Si el archivo ya no corresponde a shownHtml, no lo modifica
 std::expected<QString, QString> toggleTask(const QString &path, const QString &shownHtml, int task);
+
+// Vigila documentos en el disco
+class Watcher : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit Watcher(QObject *parent = nullptr);
+    ~Watcher() override;
+    Q_DISABLE_COPY_MOVE(Watcher)
+
+    bool add(const QString &path); // falso si no se puede vigilar
+    void remove(const QString &path);
+
+signals:
+    void changed(); // alguno de los documentos; llega al hilo principal
+
+private:
+    TirionWatcher *m_watcher;
+};
 
 } // namespace core

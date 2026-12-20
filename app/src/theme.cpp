@@ -100,6 +100,7 @@ QString windowStyleSheet(const QPalette &palette)
 
     return QStringLiteral(
                "#card { background: %1; border-radius: 14px; }"
+               "#notice { background: %4; color: %2; border-radius: 8px; padding: 6px 10px; }"
                "QTreeView { background: transparent; border: none; outline: none; padding: 8px 0 8px 8px; }"
                "QTreeView::item { padding: 5px 6px; border-radius: 8px; color: %2; }"
                "QTreeView::item:hover { background: %3; }"

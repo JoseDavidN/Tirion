@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QLabel>
 #include <QAbstractTextDocumentLayout>
 #include <QScrollBar>
 #include <QTabBar>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 class TestApp : public QObject
 {
@@ -206,6 +208,40 @@ private slots:
         QCOMPARE(view->verticalScrollBar()->value(), position);
         QCOMPARE(view->document()->find(QStringLiteral("a uno")).blockFormat().marker(),
                  QTextBlockFormat::MarkerType::Checked);
+    }
+
+    void followsChangesOnDisk()
+    {
+        QTemporaryDir dir;
+        const QByteArray filler = QByteArray("párrafo\n\n").repeated(200);
+        const QString path = writeFile(dir, QStringLiteral("a.md"), filler + "uno");
+        const QString other = writeFile(dir, QStringLiteral("b.md"), "otro");
+        MainWindow window;
+        QVERIFY(window.openDocument(other, MainWindow::OpenIn::NewTab).has_value());
+        QVERIFY(window.openDocument(path, MainWindow::OpenIn::CurrentTab).has_value());
+        window.show();
+        auto *view = window.findChild<DocumentView *>();
+        auto *notice = window.findChild<QLabel *>(QStringLiteral("notice"));
+        view->document()->documentLayout()->documentSize();
+        view->verticalScrollBar()->setValue(1000);
+        const auto shows = [view](const char *text) {
+            return view->toPlainText().endsWith(QString::fromUtf8(text));
+        };
+
+        writeFile(dir, QStringLiteral("a.md"), filler + "dos"); // escritura directa
+        QTRY_VERIFY(shows("dos"));
+        QCOMPARE(view->verticalScrollBar()->value(), 1000);
+
+        const QString temporary = writeFile(dir, QStringLiteral("a.md~"), filler + "tres"); // reemplazo
+        QCOMPARE(std::rename(qPrintable(temporary), qPrintable(path)), 0);
+        QTRY_VERIFY(shows("tres"));
+
+        QVERIFY(QFile::remove(path));
+        QTRY_VERIFY(notice->isVisible());
+        QVERIFY(shows("tres"));
+        writeFile(dir, QStringLiteral("a.md"), filler + "cuatro");
+        QTRY_VERIFY(shows("cuatro"));
+        QVERIFY(!notice->isVisible());
     }
 
     void navigatesFolder()

@@ -65,4 +65,33 @@ std::expected<QString, QString> toggleTask(const QString &path, const QString &s
     return result(status, text);
 }
 
+Watcher::Watcher(QObject *parent)
+    : QObject(parent)
+{
+    const TirionCallback notify = [](void *context) {
+        // Llega desde el hilo de Rust: se pasa al hilo de este objeto
+        auto *self = static_cast<Watcher *>(context);
+        QMetaObject::invokeMethod(self, &Watcher::changed, Qt::QueuedConnection);
+    };
+    m_watcher = tirion_watcher_new(notify, this);
+}
+
+Watcher::~Watcher()
+{
+    tirion_watcher_free(m_watcher);
+}
+
+bool Watcher::add(const QString &path)
+{
+    const QByteArray bytes = QFile::encodeName(path);
+    return m_watcher && tirion_watcher_add(m_watcher, data(bytes), size(bytes)) == TIRION_OK;
+}
+
+void Watcher::remove(const QString &path)
+{
+    const QByteArray bytes = QFile::encodeName(path);
+    if (m_watcher)
+        tirion_watcher_remove(m_watcher, data(bytes), size(bytes));
+}
+
 } // namespace core

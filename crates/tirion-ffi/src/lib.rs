@@ -3,7 +3,7 @@
 //! Todo cambio aquí se refleja en `include/tirion.h`.
 
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, c_void},
     fmt::Display,
     os::unix::ffi::OsStrExt,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -91,6 +91,104 @@ pub unsafe extern "C" fn tirion_toggle_task(
     // SAFETY: quien llama garantiza que se puede escribir en `out`
     unsafe { out.write(text) };
     status
+}
+
+/// Vigilante de archivos. Se usa desde un solo hilo.
+pub struct TirionWatcher(tirion_core::Watcher);
+
+/// Función a la que se avisa, con el contexto que se dio al crear el vigilante.
+pub type TirionCallback = unsafe extern "C" fn(context: *mut c_void);
+
+struct Notice {
+    callback: TirionCallback,
+    context: *mut c_void,
+}
+
+// SAFETY: `tirion_watcher_new` exige que se pueda avisar desde otro hilo
+unsafe impl Send for Notice {}
+
+impl Notice {
+    fn send(&self) {
+        // SAFETY: `context` es válido hasta `tirion_watcher_free`, que espera a
+        // que termine el hilo de avisos
+        unsafe { (self.callback)(self.context) };
+    }
+}
+
+/// Crea un vigilante o devuelve NULL si el sistema no lo permite.
+///
+/// # Safety
+///
+/// `callback` se llama con `context` desde otro hilo, así que los dos deben
+/// admitirlo y seguir siendo válidos hasta [`tirion_watcher_free`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tirion_watcher_new(
+    callback: TirionCallback,
+    context: *mut c_void,
+) -> *mut TirionWatcher {
+    let notice = Notice { callback, context };
+    let watcher = catch_unwind(AssertUnwindSafe(|| {
+        tirion_core::Watcher::new(move || notice.send())
+    }));
+    match watcher {
+        Ok(Ok(watcher)) => Box::into_raw(Box::new(TirionWatcher(watcher))),
+        _ => ptr::null_mut(),
+    }
+}
+
+/// Empieza a vigilar un archivo. Si falla, devuelve [`TirionStatus::Error`].
+///
+/// # Safety
+///
+/// `watcher` viene de [`tirion_watcher_new`] y `path` apunta a `path_len` bytes
+/// legibles.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tirion_watcher_add(
+    watcher: *mut TirionWatcher,
+    path: *const u8,
+    path_len: usize,
+) -> TirionStatus {
+    // SAFETY: quien llama garantiza los dos punteros y que nadie más usa `watcher`
+    let (watcher, path) = unsafe { (&mut *watcher, slice::from_raw_parts(path, path_len)) };
+    let path = Path::new(OsStr::from_bytes(path));
+    match catch_unwind(AssertUnwindSafe(|| watcher.0.add(path))) {
+        Ok(Ok(())) => TirionStatus::Ok,
+        _ => TirionStatus::Error,
+    }
+}
+
+/// Deja de vigilar un archivo.
+///
+/// # Safety
+///
+/// Igual que en [`tirion_watcher_add`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tirion_watcher_remove(
+    watcher: *mut TirionWatcher,
+    path: *const u8,
+    path_len: usize,
+) {
+    // SAFETY: quien llama garantiza los dos punteros y que nadie más usa `watcher`
+    let (watcher, path) = unsafe { (&mut *watcher, slice::from_raw_parts(path, path_len)) };
+    let path = Path::new(OsStr::from_bytes(path));
+    // Si falla, como mucho llegarán avisos de más
+    let _ = catch_unwind(AssertUnwindSafe(|| watcher.0.remove(path)));
+}
+
+/// Destruye el vigilante. Al volver, no habrá más avisos.
+///
+/// # Safety
+///
+/// `watcher` viene de [`tirion_watcher_new`] y no se ha destruido antes. Puede ser
+/// NULL. No se puede llamar desde el propio aviso.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tirion_watcher_free(watcher: *mut TirionWatcher) {
+    if watcher.is_null() {
+        return;
+    }
+    // SAFETY: el puntero salió de `Box::into_raw` en `tirion_watcher_new`
+    let watcher = unsafe { Box::from_raw(watcher) };
+    let _ = catch_unwind(AssertUnwindSafe(|| drop(watcher)));
 }
 
 /// Ejecuta una operación de la lógica. Un pánico no puede salir de Rust: se

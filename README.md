@@ -5,8 +5,8 @@ documentos; lo único que modifica en ellos son las casillas de las tareas.
 
 El nombre significa «gran atalaya» en quenya, la lengua élfica de Tolkien.
 
-**Estado:** en desarrollo. Muestra documentos con formato, pero todavía no se
-actualiza solo al guardar el archivo. Lo pendiente está en [docs/PLAN.md](docs/PLAN.md).
+**Estado:** en desarrollo. Muestra documentos con formato y se actualiza solo al
+guardar el archivo desde cualquier editor. Lo pendiente está en [docs/PLAN.md](docs/PLAN.md).
 
 ## Compilar
 

@@ -5,8 +5,12 @@
 
 #include <expected>
 
+namespace core {
+class Watcher;
+}
 class DocumentView;
 class QAction;
+class QLabel;
 class QSplitter;
 class QStackedWidget;
 class QTabBar;
@@ -33,6 +37,8 @@ private:
     QWidget *createDocumentArea();
     DocumentView *addTab();
     void toggleTask(DocumentView *view, int task);
+    void reloadDocuments();
+    void watch(const QString &path);
     DocumentView *currentView() const;
     DocumentView *viewAt(int tab) const;
     int tabOf(const DocumentView *view) const;
@@ -46,5 +52,7 @@ private:
     QTabBar *m_tabs;             // cada pestaña guarda su vista en tabData
     QStackedWidget *m_documents; // la primera página es el mensaje de ventana vacía
     QAction *m_toggleSidebar;
+    QLabel *m_notice; // aviso sobre el documento actual
+    core::Watcher *m_watcher;
     Sidebar *m_sidebar = nullptr; // se crea al mostrarlo por primera vez
 };

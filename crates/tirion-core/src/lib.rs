@@ -7,11 +7,13 @@ mod render;
 mod tasks;
 #[cfg(test)]
 mod testing;
+mod watch;
 
 use std::path::Path;
 
 pub use document::LoadError;
 pub use tasks::{ToggleError, toggle as toggle_task};
+pub use watch::Watcher;
 
 /// Lee el archivo y lo devuelve como texto enriquecido para la ventana.
 ///

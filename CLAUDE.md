@@ -28,7 +28,7 @@ crates/tirion-core/   Lógica: Rust sin `unsafe` y sin Qt
   src/document.rs       Lectura del archivo y sus errores
   src/render.rs         Markdown a HTML de Qt
   src/tasks.rs          Marcar tareas: lo único que escribe en el documento
-  src/watch.rs          Vigilancia del archivo (fase 3)
+  src/watch.rs          Aviso cuando cambia un documento abierto
 docs/muestra/         Documento con todos los elementos, para revisar cambios visuales
 crates/tirion-ffi/    Interfaz C entre las dos partes
   src/lib.rs            Único lugar de Rust con `unsafe`

@@ -18,3 +18,20 @@ impl Drop for TempFile {
         let _ = fs::remove_file(&self.0);
     }
 }
+
+/// Carpeta temporal que se borra al terminar la prueba.
+pub struct TempFolder(pub PathBuf);
+
+impl TempFolder {
+    pub fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("tirion-{}-{name}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}

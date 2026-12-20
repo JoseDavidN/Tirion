@@ -17,6 +17,10 @@ public:
     QString path() const { return m_path; }
     QString html() const { return m_html; }
 
+    // Aviso sobre el documento, como que el archivo ya no existe
+    QString notice() const { return m_notice; }
+    void setNotice(const QString &notice) { m_notice = notice; }
+
     // path sirve para encontrar las imágenes con ruta relativa
     void showDocument(const QString &path, const QString &html);
     // Cambia el contenido sin mover la posición de lectura
@@ -42,6 +46,7 @@ private:
     QList<QTextTable *> m_codeBlocks; // pertenecen al documento actual
     std::optional<int> m_pressedTask;
     bool m_overTask = false;
+    QString m_notice;
     QString m_path;
     QString m_html; // se vuelve a aplicar al cambiar el tema
 };

@@ -43,7 +43,11 @@ MainWindow::MainWindow(QWidget *parent)
     , m_tabs(new QTabBar)
     , m_documents(new QStackedWidget)
     , m_toggleSidebar(new QAction(icons::get(icons::Shape::Panel), QStringLiteral("Panel lateral"), this))
+    , m_notice(new QLabel)
+    , m_watcher(new core::Watcher(this))
 {
+    connect(m_watcher, &core::Watcher::changed, this, &MainWindow::reloadDocuments);
+
     m_toggleSidebar->setCheckable(true);
     m_toggleSidebar->setShortcut(Qt::CTRL | Qt::Key_B);
     m_toggleSidebar->setToolTip(QStringLiteral("Panel lateral (Ctrl+B)"));
@@ -92,11 +96,16 @@ QWidget *MainWindow::createDocumentArea()
     emptyMessage->setForegroundRole(QPalette::PlaceholderText);
     m_documents->addWidget(emptyMessage);
 
+    m_notice->setObjectName(QStringLiteral("notice"));
+    m_notice->setWordWrap(true);
+    m_notice->hide();
+
     auto *card = new QFrame;
     card->setObjectName(QStringLiteral("card"));
     auto *cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(Gap, Gap, Gap / 2, Gap);
-    cardLayout->addWidget(m_documents);
+    cardLayout->addWidget(m_notice);
+    cardLayout->addWidget(m_documents, 1);
 
     auto *area = new QWidget;
     auto *layout = new QVBoxLayout(area);
@@ -117,13 +126,20 @@ std::expected<void, QString> MainWindow::openDocument(const QString &path, OpenI
         }
     }
 
+    // Se vigila antes de leer, para no perder un cambio entre las dos cosas
+    watch(absolutePath);
     const auto html = core::loadHtml(absolutePath);
-    if (!html)
+    if (!html) {
+        m_watcher->remove(absolutePath);
         return std::unexpected(html.error());
+    }
 
     DocumentView *view = currentView();
     if (!view || target == OpenIn::NewTab)
         view = addTab();
+    else
+        m_watcher->remove(view->path());
+    view->setNotice({});
     view->showDocument(absolutePath, *html);
     const int tab = m_tabs->currentIndex();
     m_tabs->setTabText(tab, tabTitle(absolutePath));
@@ -162,6 +178,29 @@ void MainWindow::toggleTask(DocumentView *view, int task)
         QMessageBox::warning(this, QFileInfo(view->path()).fileName(), html.error());
 }
 
+// El vigilante no dice qué documento cambió: solo se redibujan los distintos
+void MainWindow::reloadDocuments()
+{
+    for (int tab = 0; tab < m_tabs->count(); ++tab) {
+        DocumentView *view = viewAt(tab);
+        const auto html = core::loadHtml(view->path());
+        if (!html) {
+            view->setNotice(QStringLiteral("Se muestra la última versión leída: %1.").arg(html.error()));
+            continue;
+        }
+        view->setNotice({});
+        if (*html != view->html())
+            view->refresh(*html);
+    }
+    updateCurrentDocument();
+}
+
+void MainWindow::watch(const QString &path)
+{
+    if (!m_watcher->add(path))
+        qWarning("No se puede vigilar %s: no se actualizará solo", qUtf8Printable(path));
+}
+
 void MainWindow::openFolder(const QString &path)
 {
     const QString folder = QFileInfo(path).absoluteFilePath();
@@ -195,6 +234,7 @@ int MainWindow::tabOf(const DocumentView *view) const
 void MainWindow::closeTab(int tab)
 {
     if (DocumentView *view = viewAt(tab)) {
+        m_watcher->remove(view->path());
         m_tabs->removeTab(tab);
         m_documents->removeWidget(view);
         view->deleteLater();
@@ -215,6 +255,8 @@ void MainWindow::updateCurrentDocument()
         m_documents->setCurrentWidget(view);
     else
         m_documents->setCurrentIndex(0); // mensaje de ventana vacía
+    m_notice->setText(view ? view->notice() : QString());
+    m_notice->setVisible(!m_notice->text().isEmpty());
     setWindowTitle(view ? QFileInfo(view->path()).fileName() : QString());
     if (m_sidebar)
         m_sidebar->selectDocument(view ? view->path() : QString());
