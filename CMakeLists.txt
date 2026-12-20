@@ -22,6 +22,7 @@ find_package(Threads REQUIRED)
 find_program(CARGO cargo REQUIRED)
 qt_standard_project_setup()
 include(CTest)
+include(GNUInstallDirs)
 
 # ---------- Lógica en Rust ----------
 set(cargo_target_dir ${CMAKE_BINARY_DIR}/cargo)
@@ -75,6 +76,8 @@ qt_add_executable(tirion app/src/main.cpp)
 target_link_libraries(tirion PRIVATE tirion_app)
 target_compile_definitions(tirion PRIVATE TIRION_VERSION="${PROJECT_VERSION}")
 install(TARGETS tirion RUNTIME)
+install(FILES packaging/tirion.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/tirion.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 # ---------- Pruebas ----------
 if(BUILD_TESTING)

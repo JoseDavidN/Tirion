@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Tirion
+GenericName=Visor de Markdown
+Comment=Visor ligero de documentos Markdown
+Exec=tirion %F
+Icon=tirion
+Terminal=false
+Categories=Utility;Qt;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;md;documentos;notas;visor;
+StartupNotify=true
+StartupWMClass=tirion

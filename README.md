@@ -1,3 +1,5 @@
+<img src="packaging/tirion.svg" alt="Icono de Tirion" width="96">
+
 # Tirion
 
 Visor ligero de Markdown para Linux, hecho con Qt Widgets y Rust. Solo muestra
@@ -5,8 +7,9 @@ documentos; lo único que modifica en ellos son las casillas de las tareas.
 
 El nombre significa «gran atalaya» en quenya, la lengua élfica de Tolkien.
 
-**Estado:** en desarrollo. Muestra documentos con formato y se actualiza solo al
-guardar el archivo desde cualquier editor. Lo pendiente está en [docs/PLAN.md](docs/PLAN.md).
+Muestra documentos con formato, en pestañas y con panel lateral, y se actualiza solo al
+guardar el archivo desde cualquier editor. Las fases del proyecto están en
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Compilar
 
@@ -17,7 +20,27 @@ En Arch: `qt6-base rust cmake ninja gcc`.
 cmake -S . -B build -G Ninja
 cmake --build build
 ./build/tirion archivo.md   # uno o varios archivos, en pestañas
-./build/tirion carpeta      # con el panel lateral
+./build/tirion carpeta      # con el panel lateral; sin ruta, la carpeta actual
+```
+
+## Instalar
+
+Solo para tu usuario, en `~/.local` (esa carpeta `bin` debe estar en el `PATH`):
+
+```bash
+cmake --install build --prefix ~/.local --strip
+```
+
+Como paquete de Arch, desde el último commit: `cd packaging && makepkg -si`.
+
+Para que Yazi abra los Markdown con Tirion, en `~/.config/yazi/yazi.toml`:
+
+```toml
+[opener]
+tirion = [{ run = "tirion %s", orphan = true, desc = "Ver con Tirion" }]
+
+[open]
+prepend_rules = [{ url = "*.{md,markdown}", use = ["tirion", "edit", "reveal"] }]
 ```
 
 ## Uso

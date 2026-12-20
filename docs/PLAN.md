@@ -27,7 +27,7 @@ Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica
    - Soporta editores que guardan reemplazando el archivo (Neovim, VS Code).
    - Si el archivo desaparece, mantiene lo último visible con un aviso y se recupera al volver.
 4. **Uso diario (hecho):** zoom, búsqueda, atajos, enlaces web en el navegador y enlaces a otros `.md` en el visor.
-5. **Instalación:** `.desktop`, icono, README y `PKGBUILD`. Publicarlo en el repo `[amatista]` o hacerlo predeterminado para `.md` (hoy `amatista-nvim`) se decide aparte.
+5. **Instalación (hecha):** `.desktop`, icono, README y `PKGBUILD`. Yazi abre los `.md` con Tirion. Publicarlo en el repo `[amatista]` o hacerlo predeterminado para `.md` (hoy `amatista-nvim`) se decide aparte.
 
 ## Verificación
 - Documento de muestra con todos los elementos, más casos vacío, UTF-8 inválido y archivo de 1 MB.

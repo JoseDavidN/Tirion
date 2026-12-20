@@ -1,3 +1,7 @@
 /build/
 /build-*/
 /target/
+packaging/*
+!packaging/PKGBUILD
+!packaging/tirion.desktop
+!packaging/tirion.svg

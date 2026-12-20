@@ -30,6 +30,7 @@ crates/tirion-core/   Lógica: Rust sin `unsafe` y sin Qt
   src/render.rs         Markdown a HTML de Qt
   src/tasks.rs          Marcar tareas: lo único que escribe en el documento
   src/watch.rs          Aviso cuando cambia un documento abierto
+packaging/            Icono, entrada del lanzador y PKGBUILD
 docs/muestra/         Documento con todos los elementos, para revisar cambios visuales
 crates/tirion-ffi/    Interfaz C entre las dos partes
   src/lib.rs            Único lugar de Rust con `unsafe`
@@ -99,6 +100,12 @@ cmake -S . -B build -G Ninja && cmake --build build   # compilar
 ./build/tirion archivo.md                             # ejecutar
 ./scripts/verificar.sh                                # formato, avisos, compilación y pruebas
 ```
+
+## Marca
+
+Tirion comparte familia con Mitis y StarCode Panel. El icono (`packaging/tirion.svg`) es una torre
+en forma de T con una lámpara, por el significado del nombre. Usa el marco, los degradados
+(`#2a1352 → #4a1438` y `#a855f7 → #ec4899`), la tinta `#f4f1ff` y el trazo de 14 de Mitis.
 
 ## Forma de trabajo
 

@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QFileInfo>
 
 #include <cstdio>
@@ -24,11 +25,10 @@ int main(int argc, char *argv[])
                                  QStringLiteral("rutas..."));
     parser.process(app);
 
-    const QStringList paths = parser.positionalArguments();
-    if (paths.isEmpty()) {
-        std::fputs("Uso: tirion archivo.md... o tirion carpeta\n", stderr);
-        return 2;
-    }
+    // Sin rutas, como al abrirlo desde el lanzador, muestra la carpeta actual
+    QStringList paths = parser.positionalArguments();
+    if (paths.isEmpty())
+        paths.append(QDir::currentPath());
 
     MainWindow window;
     bool openedAny = false;

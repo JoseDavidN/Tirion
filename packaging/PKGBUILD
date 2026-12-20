@@ -1,0 +1,46 @@
+# Tirion para Arch Linux, compilado desde el último commit de este repositorio.
+#
+# Uso: cd packaging && makepkg -si
+# Cuando el código esté publicado, basta con cambiar `source` por su dirección.
+
+pkgname=tirion-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='Visor ligero de Markdown'
+arch=('x86_64' 'aarch64')
+license=('unknown') # pendiente: el proyecto aún no tiene licencia
+depends=('qt6-base' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
+makedepends=('git' 'cmake' 'ninja' 'rust')
+optdepends=('qt6-wayland: ventana nativa en Wayland')
+provides=('tirion')
+conflicts=('tirion')
+# La biblioteca de Rust ya se optimiza al enlazarse; el LTO de makepkg no la admite
+options=('!lto')
+source=("tirion::git+file://${startdir%/*}")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd tirion
+  printf '%s.r%s.g%s' \
+    "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd tirion
+  cargo fetch --locked
+}
+
+build() {
+  # CMAKE_BUILD_TYPE=None: los CXXFLAGS de makepkg.conf mandan
+  cmake -S tirion -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
