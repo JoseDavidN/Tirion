@@ -28,6 +28,8 @@ app/                  Ventana: C++23 y Qt6 Widgets
 crates/tirion-core/   Lógica: Rust sin `unsafe` y sin Qt
   src/document.rs       Lectura del archivo y sus errores
   src/render.rs         Markdown a HTML de Qt
+  src/html.rs           Etiquetas HTML admitidas en el documento
+  src/sections.rs       Secciones a las que llevan los enlaces `#…`
   src/tasks.rs          Marcar tareas: lo único que escribe en el documento
   src/watch.rs          Aviso cuando cambia un documento abierto
 packaging/            Icono, entrada del lanzador y PKGBUILD
@@ -55,7 +57,9 @@ Las dependencias van en un solo sentido: `app → tirion-ffi → tirion-core`.
   se escriben colores fijos. Los de títulos, negrita, cursiva y código giran el tono del
   acento y mantienen un contraste mínimo de 4,5 con el fondo.
 - **HTML del documento:** todo texto se escapa en `render.rs` y solo se genera el
-  subconjunto de HTML que admite `QTextDocument`. El anidamiento tiene un límite (`MAX_DEPTH`).
+  subconjunto de HTML que admite `QTextDocument`. `html.rs` tiene la lista de etiquetas
+  admitidas: nunca se copian, se reconstruyen con los atributos conocidos y siempre se cierran.
+  El resto se muestra como texto y las imágenes remotas quedan como enlace. El anidamiento tiene un límite (`MAX_DEPTH`).
 - **Estilo:** `render.rs` pone clases y `theme.cpp` les da aspecto; se cambian juntos.
 - **Enlaces:** solo web, correo y Markdown local. Nunca se abre otro archivo del disco, porque
   podría ejecutar algo.

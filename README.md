@@ -42,8 +42,8 @@ Una atalaya sirve para ver. No labra los campos que vigila ni necesita ser un pa
   web: usa unos 20 MB de memoria con documentos normales y nada de procesador mientras espera.
 - **Discreto.** No accede a la red, no recopila datos y no pide cuentas. Una imagen remota se queda en
   un enlace hasta que decidas abrirlo.
-- **Desconfiado con lo ajeno.** Un documento puede venir de cualquier parte. Su HTML se muestra como
-  texto, y un enlace nunca abre un programa de tu disco.
+- **Desconfiado con lo ajeno.** Un documento puede venir de cualquier parte. De su
+  HTML solo se admiten unas pocas etiquetas de formato, y un enlace nunca abre un programa de tu disco.
 - **Parte de tu escritorio.** Hecho para Linux, con sus colores, sus tipografías y sus costumbres.
 
 ## Instalación

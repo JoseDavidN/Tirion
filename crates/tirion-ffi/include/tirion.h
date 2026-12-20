@@ -33,6 +33,11 @@ TirionStatus tirion_toggle_task(const uint8_t *path, size_t path_len,
 
 void tirion_text_free(TirionText text);
 
+/* Posición del título al que lleva un enlace #section, entre los títulos dados,
+   separados por '\n'. SIZE_MAX si no está. Ningún puntero puede ser NULL. */
+size_t tirion_find_section(const uint8_t *headings, size_t headings_len,
+                           const uint8_t *section, size_t section_len);
+
 /* Avisa cuando cambia en el disco algún archivo vigilado, sin decir cuál. El aviso
    llega desde otro hilo. El vigilante se usa desde un solo hilo. */
 typedef struct TirionWatcher TirionWatcher;

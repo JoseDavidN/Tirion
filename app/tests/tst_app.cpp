@@ -55,14 +55,14 @@ private slots:
     {
         QTemporaryDir dir;
         const QString path = writeFile(dir, QStringLiteral("ñandú.md"),
-                                       "# Título <b>literal</b>\n\nñ & 日本");
+                                       "# Título <x>literal</x>\n\nñ & 日本");
         MainWindow window;
         QVERIFY(window.openDocument(path, MainWindow::OpenIn::CurrentTab).has_value());
         QCOMPARE(window.windowTitle(), QStringLiteral("ñandú.md"));
         const auto *view = window.findChild<DocumentView *>();
         QVERIFY(view);
         QVERIFY(view->isReadOnly());
-        QCOMPARE(view->toPlainText(), QStringLiteral("Título <b>literal</b>\nñ & 日本"));
+        QCOMPARE(view->toPlainText(), QStringLiteral("Título <x>literal</x>\nñ & 日本"));
     }
 
     void rendersTasksAndTables()
@@ -73,6 +73,17 @@ private slots:
         QCOMPARE(first.blockFormat().marker(), QTextBlockFormat::MarkerType::Checked);
         QCOMPARE(first.next().blockFormat().marker(), QTextBlockFormat::MarkerType::Unchecked);
         QCOMPARE(view.document()->rootFrame()->childFrames().size(), 1);
+    }
+
+    void rendersAllowedHtml()
+    {
+        DocumentView view;
+        show(view, "<h1 align=\"center\">\nUno<br>\n</h1>\n\n<div align=\"center\">\n\ndos\n\n</div>\n\ntres");
+        const QTextDocument &document = *view.document();
+        QCOMPARE(document.find(QStringLiteral("Uno")).blockFormat().alignment(), Qt::AlignHCenter);
+        QCOMPARE(document.find(QStringLiteral("Uno")).blockFormat().headingLevel(), 1);
+        QCOMPARE(document.find(QStringLiteral("dos")).blockFormat().alignment(), Qt::AlignHCenter);
+        QVERIFY(document.find(QStringLiteral("tres")).blockFormat().alignment() != Qt::AlignHCenter);
     }
 
     void loadsOnlyLocalImages()
@@ -466,6 +477,21 @@ private slots:
             const double b = luminance(base);
             QVERIFY((std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5);
         }
+    }
+
+    void opensManySectionsQuickly()
+    {
+        QByteArray text;
+        for (int i = 0; i < 8000; ++i)
+            text += "## Sección " + QByteArray::number(i) + "\n\n";
+        DocumentView view;
+        QElapsedTimer timer;
+        timer.start();
+        show(view, text);
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString::number(timer.elapsed())));
+        view.show();
+        view.scrollToSection(QStringLiteral("sección-7000"));
+        QVERIFY(view.cursorForPosition({30, 30}).block().text().contains(QStringLiteral("7000")));
     }
 
     void survivesDeepNesting()

@@ -3,7 +3,7 @@
 //! El resultado no lleva colores ni medidas: usa clases (`code`, `quote`, `grid`)
 //! a las que la ventana da estilo con la paleta del sistema.
 
-use std::collections::HashMap;
+use crate::html::{self, Align, Element, Token};
 
 use pulldown_cmark::{Alignment, Event, HeadingLevel, OffsetIter, Options, Parser, Tag, TagEnd};
 
@@ -32,8 +32,8 @@ pub fn render(markdown: &str) -> Rendered {
         item_class_at: 0,
         table: Table::default(),
         tasks: Vec::new(),
-        heading: None,
-        slugs: HashMap::new(),
+        open_html: Vec::new(),
+        markdown_links: 0,
     };
     renderer.run();
     Rendered {
@@ -50,13 +50,6 @@ struct Table {
     in_head: bool,
 }
 
-/// Título que se está escribiendo.
-struct Heading {
-    /// Posición del HTML donde va el ancla, que depende del texto completo.
-    anchor_at: usize,
-    text: String,
-}
-
 struct Renderer<'a> {
     events: OffsetIter<'a>,
     html: String,
@@ -68,31 +61,45 @@ struct Renderer<'a> {
     item_class_at: usize,
     table: Table,
     tasks: Vec<usize>,
-    heading: Option<Heading>,
-    /// Veces que ha salido cada ancla de sección.
-    slugs: HashMap<String, usize>,
+    /// Elementos abiertos con HTML del documento. Como máximo, `MAX_DEPTH`.
+    open_html: Vec<Element>,
+    markdown_links: usize,
 }
 
 impl<'a> Renderer<'a> {
     fn run(&mut self) {
+        // Cuántos elementos de HTML había al abrir cada bloque de Markdown. Los
+        // que se abran dentro se cierran con él, para que siempre encajen
+        let mut outer_html = Vec::new();
         while let Some((event, range)) = self.events.next() {
             match event {
-                Event::Start(tag) => self.start(tag),
-                Event::End(tag) => self.end(tag),
-                Event::Text(text) => {
-                    self.add_heading_text(&text);
-                    push_escaped(&mut self.html, &text);
+                // Estos dos leen también su final
+                Event::Start(Tag::HtmlBlock) => {
+                    self.html_block(outer_html.last().copied().unwrap_or(0));
                 }
-                Event::InlineHtml(text) => push_escaped(&mut self.html, &text),
+                Event::Start(Tag::Image { dest_url, .. }) => {
+                    let alt = self.take_image_text();
+                    self.image(&dest_url, &alt, None, None);
+                }
+                Event::Start(tag) => {
+                    outer_html.push(self.open_html.len());
+                    self.start(tag);
+                }
+                Event::End(tag) => {
+                    self.close_html(outer_html.pop().unwrap_or(0));
+                    self.end(tag);
+                }
+                Event::Text(text) => push_escaped(&mut self.html, &text),
+                Event::InlineHtml(text) => {
+                    let outer = outer_html.last().copied().unwrap_or(0);
+                    for token in html::tokenize(&text) {
+                        self.html_token(&token, outer, false);
+                    }
+                }
                 Event::Code(text) => {
-                    self.add_heading_text(&text);
                     self.html.push_str("<code>");
                     push_escaped(&mut self.html, &text);
                     self.html.push_str("</code>");
-                }
-                Event::Html(line) => {
-                    push_escaped(&mut self.html, line.trim_end_matches(['\r', '\n']));
-                    self.html.push_str("<br>");
                 }
                 Event::SoftBreak => self.html.push('\n'),
                 Event::HardBreak => self.html.push_str("<br>"),
@@ -111,22 +118,22 @@ impl<'a> Renderer<'a> {
                     }
                 }
                 // Extensiones que no están activadas
-                Event::FootnoteReference(_) | Event::InlineMath(_) | Event::DisplayMath(_) => {}
+                Event::FootnoteReference(_)
+                | Event::InlineMath(_)
+                | Event::DisplayMath(_)
+                | Event::Html(_) => {}
             }
         }
+        self.close_html(0);
     }
 
     fn start(&mut self, tag: Tag<'a>) {
         match tag {
-            Tag::Paragraph | Tag::HtmlBlock => self.html.push_str("<p>"),
+            Tag::Paragraph => self.html.push_str("<p>"),
             Tag::Heading { level, .. } => {
                 self.html.push('<');
                 self.html.push_str(heading_name(level));
                 self.html.push('>');
-                self.heading = Some(Heading {
-                    anchor_at: self.html.len(),
-                    text: String::new(),
-                });
             }
             Tag::BlockQuote(_) => {
                 self.block_depth += 1;
@@ -166,11 +173,11 @@ impl<'a> Renderer<'a> {
             Tag::Strong => self.open_inline("<strong>"),
             Tag::Strikethrough => self.open_inline("<s>"),
             Tag::Link { dest_url, .. } => {
+                self.markdown_links += 1;
                 self.html.push_str("<a href=\"");
                 push_escaped(&mut self.html, &dest_url);
                 self.html.push_str("\">");
             }
-            Tag::Image { dest_url, .. } => self.image(&dest_url),
             // Extensiones que no están activadas
             _ => {}
         }
@@ -178,9 +185,8 @@ impl<'a> Renderer<'a> {
 
     fn end(&mut self, tag: TagEnd) {
         match tag {
-            TagEnd::Paragraph | TagEnd::HtmlBlock => self.html.push_str("</p>"),
+            TagEnd::Paragraph => self.html.push_str("</p>"),
             TagEnd::Heading(level) => {
-                self.insert_heading_anchor();
                 self.html.push_str("</");
                 self.html.push_str(heading_name(level));
                 self.html.push('>');
@@ -214,32 +220,12 @@ impl<'a> Renderer<'a> {
             TagEnd::Emphasis => self.close_inline("</em>"),
             TagEnd::Strong => self.close_inline("</strong>"),
             TagEnd::Strikethrough => self.close_inline("</s>"),
-            TagEnd::Link => self.html.push_str("</a>"),
+            TagEnd::Link => {
+                self.markdown_links -= 1;
+                self.html.push_str("</a>");
+            }
             _ => {}
         }
-    }
-
-    fn add_heading_text(&mut self, text: &str) {
-        if let Some(heading) = &mut self.heading {
-            heading.text.push_str(text);
-        }
-    }
-
-    /// Pone al título el ancla `section-…` a la que llevan los enlaces `#…`.
-    fn insert_heading_anchor(&mut self) {
-        let Some(heading) = self.heading.take() else {
-            return;
-        };
-        let mut slug = slug(&heading.text);
-        let repeated = self.slugs.entry(slug.clone()).or_default();
-        if *repeated > 0 {
-            slug.push_str(&format!("-{repeated}"));
-        }
-        *repeated += 1;
-        self.html.insert_str(
-            heading.anchor_at,
-            &format!("<a name=\"section-{slug}\"></a>"),
-        );
     }
 
     /// Abre una lista, un elemento o una cita. Pasado el límite solo separa líneas.
@@ -282,24 +268,126 @@ impl<'a> Renderer<'a> {
 
     /// Las imágenes locales se muestran; las remotas quedan como enlace, porque
     /// el visor no accede a la red.
-    fn image(&mut self, url: &str) {
-        let alt = self.take_image_text();
-        match image_source(url) {
-            ImageSource::Local => {
-                self.html.push_str("<img src=\"");
-                push_escaped(&mut self.html, url);
-                self.html.push_str("\" alt=\"");
-                push_escaped(&mut self.html, &alt);
-                self.html.push_str("\">");
+    fn image(&mut self, url: &str, alt: &str, width: Option<u32>, height: Option<u32>) {
+        let source = image_source(url);
+        if source == ImageSource::Local {
+            self.html.push_str("<img src=\"");
+            push_escaped(&mut self.html, url);
+            self.html.push_str("\" alt=\"");
+            push_escaped(&mut self.html, alt);
+            self.html.push('"');
+            for (name, size) in [("width", width), ("height", height)] {
+                if let Some(size) = size {
+                    self.html.push_str(&format!(" {name}=\"{size}\""));
+                }
             }
-            ImageSource::Web => {
-                self.html.push_str("<a href=\"");
-                push_escaped(&mut self.html, url);
-                self.html.push_str("\">");
-                push_escaped(&mut self.html, if alt.is_empty() { url } else { &alt });
-                self.html.push_str("</a>");
+            self.html.push('>');
+            return;
+        }
+
+        let in_link = self.markdown_links > 0 || self.open_html.contains(&html::LINK);
+        let text = if alt.is_empty() && source == ImageSource::Web {
+            url
+        } else {
+            alt
+        };
+        if source == ImageSource::Web && !in_link {
+            self.html.push_str("<a href=\"");
+            push_escaped(&mut self.html, url);
+            self.html.push_str("\">");
+            push_escaped(&mut self.html, text);
+            self.html.push_str("</a>");
+        } else {
+            push_escaped(&mut self.html, text);
+        }
+    }
+
+    /// Bloque de HTML. Si no tiene nada que se admita, se muestra su código.
+    /// `outer` es el de [`Self::html_token`].
+    fn html_block(&mut self, outer: usize) {
+        let mut source = String::new();
+        for (event, _) in self.events.by_ref() {
+            match event {
+                Event::Html(line) | Event::Text(line) => source.push_str(&line),
+                Event::End(TagEnd::HtmlBlock) => break,
+                _ => {}
             }
-            ImageSource::Unsupported => push_escaped(&mut self.html, &alt),
+        }
+
+        let tokens = html::tokenize(&source);
+        let supported = |token: &Token| matches!(token, Token::Tag(_) | Token::Comment);
+        if tokens.iter().any(supported) {
+            for token in &tokens {
+                self.html_token(token, outer, true);
+            }
+        } else {
+            self.html.push_str("<p>");
+            for line in source.lines() {
+                push_escaped(&mut self.html, line);
+                self.html.push_str("<br>");
+            }
+            self.html.push_str("</p>");
+        }
+    }
+
+    /// Escribe una pieza de HTML. `outer` son los elementos que no puede cerrar,
+    /// por estar fuera del bloque de Markdown actual.
+    fn html_token(&mut self, token: &Token, outer: usize, in_block: bool) {
+        let tag = match token {
+            Token::Text(text) => return push_escaped_html_text(&mut self.html, text),
+            Token::Unsupported(text) => return push_escaped(&mut self.html, text),
+            Token::Comment => return,
+            Token::Tag(tag) => tag,
+        };
+        match tag {
+            html::Tag::LineBreak => self.html.push_str("<br>"),
+            html::Tag::Rule if in_block => self.html.push_str("<hr>"),
+            html::Tag::Rule => {}
+            html::Tag::Image(image) => self.image(
+                &unescape(image.source),
+                &unescape(image.alt),
+                image.width,
+                image.height,
+            ),
+            html::Tag::Link(url) => {
+                let in_link = self.markdown_links > 0 || self.open_html.contains(&html::LINK);
+                if !in_link && self.open_html.len() < MAX_DEPTH {
+                    self.html.push_str("<a href=\"");
+                    push_escaped(&mut self.html, &unescape(url));
+                    self.html.push_str("\">");
+                    self.open_html.push(html::LINK);
+                }
+            }
+            html::Tag::Open(element, align) => {
+                if (in_block || !element.is_block) && self.open_html.len() < MAX_DEPTH {
+                    self.open_element(*element, *align);
+                }
+            }
+            html::Tag::Close(element) => {
+                let open = self.open_html.iter().rposition(|open| open == element);
+                if let Some(index) = open.filter(|index| *index >= outer) {
+                    self.close_html(index);
+                }
+            }
+        }
+    }
+
+    fn open_element(&mut self, element: Element, align: Option<Align>) {
+        self.html.push('<');
+        self.html.push_str(element.name);
+        if let Some(align) = align.filter(|_| element.is_block) {
+            self.html.push_str(&format!(" align=\"{}\"", align.name()));
+        }
+        self.html.push('>');
+        self.open_html.push(element);
+    }
+
+    /// Cierra los elementos de HTML abiertos hasta que queden `remaining`.
+    fn close_html(&mut self, remaining: usize) {
+        while self.open_html.len() > remaining {
+            if let Some(element) = self.open_html.pop() {
+                self.html.push_str(&format!("</{}>", element.name));
+            }
         }
     }
 
@@ -348,21 +436,6 @@ fn image_source(url: &str) -> ImageSource {
     }
 }
 
-/// Nombre de una sección en los enlaces, con las reglas de GitHub. Solo contiene
-/// letras, números, `-` y `_`.
-fn slug(text: &str) -> String {
-    text.trim()
-        .chars()
-        .filter_map(|character| match character {
-            ' ' => Some('-'),
-            '-' | '_' => Some(character),
-            _ if character.is_alphanumeric() => Some(character),
-            _ => None,
-        })
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 fn heading_name(level: HeadingLevel) -> &'static str {
     match level {
         HeadingLevel::H1 => "h1",
@@ -387,6 +460,49 @@ fn push_escaped(html: &mut String, text: &str) {
     }
 }
 
+/// Como [`push_escaped`], pero conserva las entidades (`&nbsp;`, `&#8212;`), que Qt
+/// convierte en texto. No pueden formar etiquetas.
+fn push_escaped_html_text(html: &mut String, text: &str) {
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        push_escaped(html, &rest[..start]);
+        rest = &rest[start..];
+        let length = entity_length(rest);
+        if length > 0 {
+            html.push_str(&rest[..length]);
+        } else {
+            html.push_str("&amp;");
+        }
+        rest = &rest[length.max(1)..];
+    }
+    push_escaped(html, rest);
+}
+
+/// Longitud de la entidad con la que empieza el texto, o cero si no lo es.
+fn entity_length(text: &str) -> usize {
+    const MAX_NAME: usize = 32;
+    let name = text[1..]
+        .bytes()
+        .take(MAX_NAME)
+        .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'#')
+        .count();
+    if name > 0 && text.as_bytes().get(name + 1) == Some(&b';') {
+        name + 2
+    } else {
+        0
+    }
+}
+
+/// Interpreta en un atributo las entidades que se usan en direcciones y textos.
+fn unescape(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,29 +520,92 @@ mod tests {
     fn renders_headings_and_inline_styles() {
         assert_eq!(
             to_html("## Uno\n\n**a** *b* ~~c~~ `d<e`"),
-            "<h2><a name=\"section-uno\"></a>Uno</h2><p><strong>a</strong> <em>b</em> <s>c</s> <code>d&lt;e</code></p>"
+            "<h2>Uno</h2><p><strong>a</strong> <em>b</em> <s>c</s> <code>d&lt;e</code></p>"
         );
     }
 
     #[test]
-    fn names_sections_like_github() {
-        assert_eq!(slug("1. ¿Qué es `nftables`?"), "1-qué-es-nftables");
-        assert_eq!(slug("13. Servidor / router"), "13-servidor--router");
-        assert_eq!(slug("🎯 Objetivos"), "-objetivos");
-        assert_eq!(slug("a_b \"<x>\""), "a_b-x");
-
-        let html = to_html("# A `b`\n\n# A b\n\n# A b");
-        for name in ["section-a-b", "section-a-b-1", "section-a-b-2"] {
-            assert!(html.contains(&format!("<a name=\"{name}\"></a>")));
-        }
+    fn escapes_unsupported_html() {
+        let html = to_html("a <x onclick=\"y\">b</x> & c\n\n<script>\nalert(1)\n</script>");
+        assert!(html.contains("&lt;x onclick=&quot;y&quot;&gt;b&lt;/x&gt; &amp; c"));
+        assert!(html.contains("&lt;script&gt;<br>alert(1)<br>"));
+        assert!(!html.contains("<script"));
+        // Mezclado con etiquetas admitidas, tampoco se interpreta
+        let html = to_html("<p><iframe src=\"x\"></iframe></p>");
+        assert_eq!(
+            html,
+            "<p>&lt;iframe src=&quot;x&quot;&gt;&lt;/iframe&gt;</p>"
+        );
     }
 
     #[test]
-    fn escapes_document_html() {
-        let html = to_html("a <b onclick=\"x\">b</b> & c\n\n<script>\nalert(1)\n</script>");
-        assert!(html.contains("&lt;b onclick=&quot;x&quot;&gt;b&lt;/b&gt; &amp; c"));
-        assert!(html.contains("&lt;script&gt;<br>alert(1)<br>"));
-        assert!(!html.contains("<script"));
+    fn renders_readme_header() {
+        let html = to_html(
+            "<h1 align=\"center\">\n  <img src=\"a.svg\" width=\"160\" onload=\"x\"><br>\n  T\n</h1>\n\nfin",
+        );
+        assert_eq!(
+            html,
+            "<h1 align=\"center\">\n  <img src=\"a.svg\" alt=\"\" width=\"160\"><br>\n  T\n</h1>\n<p>fin</p>"
+        );
+    }
+
+    #[test]
+    fn drops_unknown_attributes() {
+        assert_eq!(
+            to_html("<b class=\"code\" name=\"task-0\" style=\"x\">a</b>"),
+            "<p><strong>a</strong></p>"
+        );
+        assert_eq!(to_html("a <!-- nota --> b"), "<p>a  b</p>");
+        assert_eq!(
+            to_html("<a href='a&amp;b\"' onclick='x'>c</a>"),
+            "<p><a href=\"a&amp;b&quot;\">c</a></p>"
+        );
+    }
+
+    #[test]
+    fn html_wraps_markdown() {
+        assert_eq!(
+            to_html("<div align=center>\n\n**a**\n\n</div>\n\nb"),
+            "<div align=\"center\">\n<p><strong>a</strong></p></div>\n<p>b</p>"
+        );
+    }
+
+    #[test]
+    fn always_closes_html_in_its_place() {
+        // Sin cerrar, dentro de un párrafo, y cierre suelto
+        assert_eq!(
+            to_html("<b>a *<i>b*</i> c\n\nd</b>"),
+            "<p><strong>a <em><em>b</em></em> c</strong></p><p>d</p>"
+        );
+        // Un cierre dentro de una lista no cierra lo de fuera
+        assert_eq!(
+            to_html("<div>\n\n- a\n\n  </div>\n\nb"),
+            "<div>\n<ul><li><p>a</p>\n</li></ul><p>b</p></div>"
+        );
+        let html = to_html(&"<div>\n\n<b>x ".repeat(500));
+        for name in ["div", "strong"] {
+            let open = html.matches(&format!("<{name}>")).count();
+            assert_eq!(open, html.matches(&format!("</{name}>")).count());
+        }
+        assert!(html.matches("<div>").count() <= MAX_DEPTH);
+    }
+
+    #[test]
+    fn html_images_stay_offline() {
+        let html = to_html("<img src=\"https://example.com/a.png\" alt=\"logo\">");
+        assert!(!html.contains("<img"));
+        assert!(html.contains("<a href=\"https://example.com/a.png\">logo</a>"));
+        // Insignias: la imagen remota va dentro de otro enlace
+        assert_eq!(
+            to_html("[![ci](https://example.com/ci.svg)](https://example.com)"),
+            "<p><a href=\"https://example.com\">ci</a></p>"
+        );
+    }
+
+    #[test]
+    fn keeps_entities_in_html_text() {
+        let html = to_html("<p>a&nbsp;b &lt;b&gt; &#8212; & c &x</p>");
+        assert_eq!(html, "<p>a&nbsp;b &lt;b&gt; &#8212; &amp; c &amp;x</p>");
     }
 
     #[test]

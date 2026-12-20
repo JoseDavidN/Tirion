@@ -52,4 +52,9 @@ fn main() {
 
 #### HTML incrustado
 
-<div align="center">Se muestra como <b>texto</b></div>
+<p align="center">
+  <img src="imagen.png" alt="" width="160"><br>
+  Centrado, con <b>negrita</b>, H<sub>2</sub>O y <kbd>Ctrl</kbd>
+</p>
+
+<iframe src="x">Una etiqueta no admitida se muestra como texto</iframe>

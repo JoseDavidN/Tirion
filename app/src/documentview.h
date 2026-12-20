@@ -52,6 +52,7 @@ protected:
 
 private:
     void applyHtml();
+    void scrollTo(int position);
     void findMatches();
     void highlightMatches();
     std::optional<int> taskAt(const QPoint &point) const;

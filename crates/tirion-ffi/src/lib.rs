@@ -93,6 +93,35 @@ pub unsafe extern "C" fn tirion_toggle_task(
     status
 }
 
+/// Busca el título al que lleva un enlace `#section`. `headings` son los títulos
+/// del documento separados por saltos de línea. Devuelve su posición entre ellos,
+/// o `usize::MAX` si no está.
+///
+/// # Safety
+///
+/// `headings` y `section` apuntan a tantos bytes legibles como indica su longitud.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tirion_find_section(
+    headings: *const u8,
+    headings_len: usize,
+    section: *const u8,
+    section_len: usize,
+) -> usize {
+    // SAFETY: quien llama garantiza las dos longitudes
+    let (headings, section) = unsafe {
+        (
+            slice::from_raw_parts(headings, headings_len),
+            slice::from_raw_parts(section, section_len),
+        )
+    };
+    let headings = String::from_utf8_lossy(headings);
+    let section = String::from_utf8_lossy(section);
+    catch_unwind(|| tirion_core::find_section(headings.split('\n'), &section))
+        .ok()
+        .flatten()
+        .unwrap_or(usize::MAX)
+}
+
 /// Vigilante de archivos. Se usa desde un solo hilo.
 pub struct TirionWatcher(tirion_core::Watcher);
 

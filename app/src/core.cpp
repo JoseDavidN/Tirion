@@ -65,6 +65,14 @@ std::expected<QString, QString> toggleTask(const QString &path, const QString &s
     return result(status, text);
 }
 
+qsizetype findSection(const QStringList &headings, const QString &section)
+{
+    const QByteArray texts = headings.join(u'\n').toUtf8();
+    const QByteArray wanted = section.toUtf8();
+    const size_t index = tirion_find_section(data(texts), size(texts), data(wanted), size(wanted));
+    return index == SIZE_MAX ? -1 : static_cast<qsizetype>(index);
+}
+
 Watcher::Watcher(QObject *parent)
     : QObject(parent)
 {

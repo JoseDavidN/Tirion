@@ -15,7 +15,7 @@ Ubicación: `~/Proyectos/tirion` (en quenya, «gran atalaya»: la ciudad élfica
 - Colores por nivel de título, negrita, cursiva y código, derivados del acento del tema.
 - Zoom, búsqueda con `Ctrl+F` y teclas `j/k`, `g/G`, `q`.
 - Marcar y desmarcar tareas con un clic; es lo único que modifica el archivo.
-- Fuera: cualquier otra edición, exportar, Mermaid, LaTeX, HTML incrustado (se muestra como texto) e imágenes remotas (no accede a la red).
+- Fuera: cualquier otra edición, exportar, Mermaid, LaTeX, HTML incrustado salvo unas etiquetas de formato (el resto se muestra como texto) e imágenes remotas (no accede a la red).
 
 ## Fases
 1. **Base (hecha):** proyecto, arquitectura en `CLAUDE.md` y ventana con texto enviado desde Rust.

@@ -1,5 +1,6 @@
 #include "documentview.h"
 
+#include "core.h"
 #include "theme.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -27,8 +28,7 @@ constexpr qreal CodeBlockRadius = 10;
 constexpr int TaskBoxGap = 4;
 constexpr int LinesPerKey = 3;
 constexpr int MaxMatches = 1000; // resaltar más haría lenta la ventana
-constexpr QLatin1StringView TaskAnchorPrefix("task-"); // los dos los genera render.rs
-constexpr QLatin1StringView SectionAnchorPrefix("section-");
+constexpr QLatin1StringView TaskAnchorPrefix("task-"); // lo genera render.rs
 constexpr int MaxImageWidth = 1600;
 constexpr int MaxImageHeight = 4000;
 
@@ -103,10 +103,7 @@ void DocumentView::refresh(const QString &html)
     const int position = verticalScrollBar()->value();
     m_html = html;
     applyHtml();
-    // Qt calcula los documentos largos por partes: se completa si hace falta
-    if (verticalScrollBar()->maximum() < position)
-        document()->documentLayout()->documentSize();
-    verticalScrollBar()->setValue(position);
+    scrollTo(position);
 }
 
 void DocumentView::setZoom(int percent)
@@ -122,10 +119,29 @@ void DocumentView::setZoom(int percent)
 
 void DocumentView::scrollToSection(const QString &section)
 {
-    if (section.isEmpty())
-        verticalScrollBar()->setValue(0);
-    else
-        scrollToAnchor(SectionAnchorPrefix + section.toLower());
+    if (section.isEmpty()) {
+        scrollTo(0);
+        return;
+    }
+    QStringList headings;
+    QList<QTextBlock> blocks;
+    for (QTextBlock block = document()->begin(); block.isValid(); block = block.next()) {
+        if (block.blockFormat().headingLevel() > 0) {
+            headings.append(block.text());
+            blocks.append(block);
+        }
+    }
+    const qsizetype index = core::findSection(headings, section);
+    if (index >= 0)
+        scrollTo(qRound(document()->documentLayout()->blockBoundingRect(blocks.at(index)).top()));
+}
+
+void DocumentView::scrollTo(int position)
+{
+    // Qt calcula los documentos largos por partes: se completa si hace falta
+    if (verticalScrollBar()->maximum() < position)
+        document()->documentLayout()->documentSize();
+    verticalScrollBar()->setValue(position);
 }
 
 void DocumentView::search(const QString &text)

@@ -3,7 +3,9 @@
 #![forbid(unsafe_code)]
 
 mod document;
+mod html;
 mod render;
+mod sections;
 mod tasks;
 #[cfg(test)]
 mod testing;
@@ -12,6 +14,7 @@ mod watch;
 use std::path::Path;
 
 pub use document::LoadError;
+pub use sections::find as find_section;
 pub use tasks::{ToggleError, toggle as toggle_task};
 pub use watch::Watcher;
 
