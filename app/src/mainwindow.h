@@ -14,6 +14,7 @@ class QLabel;
 class QSplitter;
 class QStackedWidget;
 class QTabBar;
+class SearchBar;
 class Sidebar;
 
 class MainWindow : public QMainWindow
@@ -38,6 +39,11 @@ private:
     DocumentView *addTab();
     void toggleTask(DocumentView *view, int task);
     void reloadDocuments();
+    void openLink(DocumentView *view, const QUrl &url, bool newTab);
+    void zoom(int steps);
+    void search();
+    void stepSearch(int step);
+    void updateSearchResult();
     void watch(const QString &path);
     DocumentView *currentView() const;
     DocumentView *viewAt(int tab) const;
@@ -53,6 +59,8 @@ private:
     QStackedWidget *m_documents; // la primera página es el mensaje de ventana vacía
     QAction *m_toggleSidebar;
     QLabel *m_notice; // aviso sobre el documento actual
+    SearchBar *m_searchBar;
     core::Watcher *m_watcher;
+    int m_zoom = 100; // porcentaje, común a todas las pestañas
     Sidebar *m_sidebar = nullptr; // se crea al mostrarlo por primera vez
 };

@@ -7,6 +7,12 @@
 #include <QMouseEvent>
 
 namespace {
+// Tipos de archivo que abre Tirion
+QStringList documentFilters()
+{
+    return {QStringLiteral("*.md"), QStringLiteral("*.markdown")};
+}
+
 constexpr int Indentation = 18;
 constexpr QSize IconSize(18, 18);
 } // namespace
@@ -28,7 +34,7 @@ Sidebar::Sidebar(QWidget *parent)
     m_model.setIconProvider(&m_icons);
     m_model.setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
     m_model.setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-    m_model.setNameFilters({QStringLiteral("*.md"), QStringLiteral("*.markdown")});
+    m_model.setNameFilters(documentFilters());
     m_model.setNameFilterDisables(false);
     setModel(&m_model);
 
@@ -41,6 +47,11 @@ Sidebar::Sidebar(QWidget *parent)
     setRootIsDecorated(false);
     viewport()->setAutoFillBackground(false);
     setExpandsOnDoubleClick(false); // ya se despliega con un clic
+}
+
+bool Sidebar::isDocument(const QString &path)
+{
+    return QDir::match(documentFilters(), QFileInfo(path).fileName());
 }
 
 void Sidebar::setFolder(const QString &path)

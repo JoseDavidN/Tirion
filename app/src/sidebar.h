@@ -20,6 +20,9 @@ class Sidebar : public QTreeView
 public:
     explicit Sidebar(QWidget *parent = nullptr);
 
+    // Si el archivo tiene una extensión de Markdown
+    static bool isDocument(const QString &path);
+
     void setFolder(const QString &path);
     void selectDocument(const QString &path);
 

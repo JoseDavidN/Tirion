@@ -126,6 +126,12 @@ private:
             painter.drawLine(QPointF(7, 7), QPointF(17, 17));
             painter.drawLine(QPointF(17, 7), QPointF(7, 17));
             break;
+        case Shape::Up:
+            painter.drawPolyline(QPolygonF{{6, 15}, {12, 9}, {18, 15}});
+            break;
+        case Shape::Down:
+            painter.drawPolyline(QPolygonF{{6, 9}, {12, 15}, {18, 9}});
+            break;
         }
     }
 

@@ -2,13 +2,16 @@
 #include "core.h"
 #include "documentview.h"
 #include "mainwindow.h"
+#include "searchbar.h"
 #include "sidebar.h"
 #include "theme.h"
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QLineEdit>
 #include <QAbstractTextDocumentLayout>
 #include <QScrollBar>
 #include <QTabBar>
@@ -26,7 +29,12 @@ class TestApp : public QObject
 {
     Q_OBJECT
 
+public slots:
+    void recordUrl(const QUrl &url) { m_openedUrls.append(url); }
+
 private:
+    QList<QUrl> m_openedUrls;
+
     static QString writeFile(const QTemporaryDir &dir, const QString &name, const QByteArray &text)
     {
         QFile file(dir.filePath(name));
@@ -242,6 +250,137 @@ private slots:
         writeFile(dir, QStringLiteral("a.md"), filler + "cuatro");
         QTRY_VERIFY(shows("cuatro"));
         QVERIFY(!notice->isVisible());
+    }
+
+    void opensLinks()
+    {
+        QTemporaryDir dir;
+        const QByteArray filler = QByteArray("texto\n\n").repeated(100);
+        writeFile(dir, QStringLiteral("b c.md"), filler + "## ¿Qué es?\n\n" + filler);
+        writeFile(dir, QStringLiteral("programa.desktop"), "x");
+        const QString path = writeFile(dir, QStringLiteral("a.md"), "# Índice\n\n" + filler + "# Fin\n\n" + filler);
+        MainWindow window;
+        QVERIFY(window.openDocument(path, MainWindow::OpenIn::NewTab).has_value());
+        window.show();
+        const auto *tabs = window.findChild<QTabBar *>();
+        auto *view = window.findChild<DocumentView *>();
+        const auto follow = [&view](const char *link) {
+            emit view->anchorClicked(QUrl(QString::fromUtf8(link)));
+        };
+
+        follow("#fin");
+        QVERIFY(view->verticalScrollBar()->value() > 0);
+        follow("#índice");
+        QVERIFY(view->verticalScrollBar()->value() < 50);
+
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "recordUrl");
+        QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "recordUrl");
+        follow("https://example.com/a?b=c");
+        QCOMPARE(m_openedUrls, QList<QUrl>{QUrl(QStringLiteral("https://example.com/a?b=c"))});
+        follow("programa.desktop"); // nunca se ejecuta nada
+        follow("javascript:alert(1)");
+        QCOMPARE(m_openedUrls.size(), 1);
+        QCOMPARE(window.windowTitle(), QStringLiteral("a.md"));
+        QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+
+        follow("./b%20c.md#qué-es");
+        QCOMPARE(window.windowTitle(), QStringLiteral("b c.md"));
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(view->verticalScrollBar()->value() > 0);
+        emit view->linkClicked(QUrl::fromLocalFile(path), true);
+        QCOMPARE(tabs->count(), 2);
+    }
+
+    void searchesText()
+    {
+        QTemporaryDir dir;
+        const QString path = writeFile(dir, QStringLiteral("a.md"),
+                                       "Uno\n\n" + QByteArray("x\n\n").repeated(200) + "| uno |\n|---|\n| **U**NO |\n");
+        MainWindow window;
+        QVERIFY(window.openDocument(path, MainWindow::OpenIn::NewTab).has_value());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *view = window.findChild<DocumentView *>();
+        auto *bar = window.findChild<SearchBar *>();
+        QVERIFY(!bar->isVisible());
+
+        QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier);
+        QVERIFY(bar->isVisible());
+        auto *input = bar->findChild<QLineEdit *>();
+        QTest::keyClicks(input, QStringLiteral("uno"));
+        QCOMPARE(view->searchResult(), QStringLiteral("1 de 3"));
+        QCOMPARE(view->extraSelections().size(), 3);
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(view->searchResult(), QStringLiteral("2 de 3"));
+        QVERIFY(view->verticalScrollBar()->value() > 0);
+
+        writeFile(dir, QStringLiteral("a.md"), "uno"); // el archivo cambia durante la búsqueda
+        QTRY_COMPARE(view->searchResult(), QStringLiteral("1 de 1"));
+        QCOMPARE(bar->findChild<QLabel *>()->text(), QStringLiteral("1 de 1"));
+
+        QTest::keyClicks(input, QStringLiteral("z"));
+        QCOMPARE(view->searchResult(), QStringLiteral("Sin resultados"));
+        QTest::keyClick(input, Qt::Key_Return);
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!bar->isVisible());
+        QVERIFY(view->extraSelections().isEmpty());
+    }
+
+    void searchesFromReadingPosition()
+    {
+        DocumentView view;
+        show(view, QByteArray("a a a a\n\n").repeated(500) + "## Fin\n\naz\n\n" + QByteArray("b\n\n").repeated(100));
+        view.show();
+        view.scrollToSection(QStringLiteral("fin"));
+        const int position = view.verticalScrollBar()->value();
+        view.search(QStringLiteral("a")); // más coincidencias antes que el máximo
+        view.search(QStringLiteral("az"));
+        QCOMPARE(view.searchResult(), QStringLiteral("1 de 1"));
+        QCOMPARE(view.verticalScrollBar()->value(), position);
+        view.search(QStringLiteral("a"));
+        QCOMPARE(view.verticalScrollBar()->value(), position);
+        view.stepMatch(1); // tras la última, vuelve a la primera
+        QVERIFY(view.searchResult().startsWith(QStringLiteral("1 de ")));
+    }
+
+    void zoomsAndScrollsWithKeys()
+    {
+        QTemporaryDir dir;
+        QByteArray text;
+        for (int line = 0; line < 300; ++line)
+            text += "línea " + QByteArray::number(line) + "\n\n";
+        MainWindow window;
+        QVERIFY(window.openDocument(writeFile(dir, QStringLiteral("a.md"), text), MainWindow::OpenIn::NewTab));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *view = window.findChild<DocumentView *>();
+        const auto *scroll = view->verticalScrollBar();
+
+        QTest::keyClicks(view, QStringLiteral("jj"));
+        const int down = scroll->value();
+        QVERIFY(down > 0);
+        QTest::keyClicks(view, QStringLiteral("k"));
+        QCOMPARE(scroll->value(), down / 2);
+        QTest::keyClicks(view, QStringLiteral("G"));
+        QVERIFY(scroll->value() > 0);
+        QCOMPARE(scroll->value(), scroll->maximum());
+
+        view->verticalScrollBar()->setValue(scroll->maximum() / 2);
+        const auto topLine = [view] { return view->cursorForPosition({0, 0}).blockNumber(); };
+        const int line = topLine();
+        const qreal size = view->font().pointSizeF();
+        QTest::keyClick(&window, Qt::Key_Plus, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_Plus, Qt::ControlModifier);
+        QCOMPARE(view->font().pointSizeF(), size * 1.2);
+        QVERIFY(std::abs(topLine() - line) <= 1);
+        QTest::keyClick(&window, Qt::Key_0, Qt::ControlModifier);
+        QCOMPARE(view->font().pointSizeF(), size);
+
+        QTest::keyClicks(view, QStringLiteral("g"));
+        QCOMPARE(scroll->value(), 0);
+        QTest::keyClicks(view, QStringLiteral("q"));
+        QVERIFY(!window.isVisible());
     }
 
     void navigatesFolder()

@@ -56,6 +56,8 @@ add_library(tirion_app STATIC
     app/src/icons.cpp
     app/src/mainwindow.h
     app/src/mainwindow.cpp
+    app/src/searchbar.h
+    app/src/searchbar.cpp
     app/src/sidebar.h
     app/src/sidebar.cpp
     app/src/theme.h

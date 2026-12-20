@@ -11,6 +11,8 @@ enum class Shape {
     Document,
     Folder, // activado: carpeta desplegada
     Close,
+    Up,
+    Down,
 };
 
 QIcon get(Shape shape);

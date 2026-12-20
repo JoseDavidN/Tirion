@@ -19,6 +19,7 @@ app/                  Ventana: C++23 y Qt6 Widgets
   src/main.cpp          Argumentos, errores de arranque y creación de la ventana
   src/mainwindow.*      Ventana: pestañas, atajos y apertura de documentos
   src/icons.*           Iconos propios, dibujados con el color de la paleta
+  src/searchbar.*       Barra de búsqueda
   src/sidebar.*         Panel lateral: árbol de documentos de una carpeta
   src/documentview.*    Vista del documento: imágenes locales, fondo del código y cambios de tema
   src/theme.*           Estilo de la ventana y del documento a partir de la paleta
@@ -55,6 +56,8 @@ Las dependencias van en un solo sentido: `app → tirion-ffi → tirion-core`.
 - **HTML del documento:** todo texto se escapa en `render.rs` y solo se genera el
   subconjunto de HTML que admite `QTextDocument`. El anidamiento tiene un límite (`MAX_DEPTH`).
 - **Estilo:** `render.rs` pone clases y `theme.cpp` les da aspecto; se cambian juntos.
+- **Enlaces:** solo web, correo y Markdown local. Nunca se abre otro archivo del disco, porque
+  podría ejecutar algo.
 - **Escritura:** solo `tasks.rs`. Cambia los tres bytes de `[ ]` en su sitio, sin reescribir el
   archivo, y nunca si el contenido difiere del que se muestra.
 - **Hilos:** los widgets solo se tocan desde el hilo principal. El aviso de `watch.rs` llega

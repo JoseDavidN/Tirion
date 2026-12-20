@@ -3,10 +3,12 @@
 #include "core.h"
 #include "documentview.h"
 #include "icons.h"
+#include "searchbar.h"
 #include "sidebar.h"
 #include "theme.h"
 
 #include <QAction>
+#include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
 #include <QFileInfo>
@@ -19,13 +21,20 @@
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QToolButton>
+#include <QToolTip>
+#include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
 constexpr QSize InitialSize(1100, 1000);
 constexpr int SidebarWidth = 260;
 constexpr int Gap = 8;
+constexpr int ZoomStep = 10;
+constexpr int MinZoom = 50;
+constexpr int MaxZoom = 300;
 constexpr QSize TabIconSize(16, 16);
 constexpr QSize ButtonIconSize(20, 20);
 
@@ -44,6 +53,7 @@ MainWindow::MainWindow(QWidget *parent)
     , m_documents(new QStackedWidget)
     , m_toggleSidebar(new QAction(icons::get(icons::Shape::Panel), QStringLiteral("Panel lateral"), this))
     , m_notice(new QLabel)
+    , m_searchBar(new SearchBar)
     , m_watcher(new core::Watcher(this))
 {
     connect(m_watcher, &core::Watcher::changed, this, &MainWindow::reloadDocuments);
@@ -61,6 +71,22 @@ MainWindow::MainWindow(QWidget *parent)
     addShortcut(QKeySequence::Close, [this] { closeTab(m_tabs->currentIndex()); });
     addShortcut(Qt::CTRL | Qt::Key_Tab, [this] { switchTab(1); });
     addShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab, [this] { switchTab(-1); });
+
+    addShortcut(QKeySequence::Find, [this] { m_searchBar->open(); search(); });
+    addShortcut(QKeySequence::FindNext, [this] { stepSearch(1); });
+    addShortcut(QKeySequence::FindPrevious, [this] { stepSearch(-1); });
+    addShortcut(QKeySequence::ZoomIn, [this] { zoom(1); });
+    addShortcut(Qt::CTRL | Qt::Key_Equal, [this] { zoom(1); }); // «+» sin Mayús
+    addShortcut(QKeySequence::ZoomOut, [this] { zoom(-1); });
+    addShortcut(Qt::CTRL | Qt::Key_0, [this] { zoom(0); });
+
+    connect(m_searchBar, &SearchBar::textChanged, this, &MainWindow::search);
+    connect(m_searchBar, &SearchBar::stepRequested, this, &MainWindow::stepSearch);
+    connect(m_searchBar, &SearchBar::closed, this, [this] {
+        search();
+        if (DocumentView *view = currentView())
+            view->setFocus();
+    });
 
     m_splitter->addWidget(createDocumentArea());
     m_splitter->setStretchFactor(0, 1);
@@ -106,6 +132,8 @@ QWidget *MainWindow::createDocumentArea()
     cardLayout->setContentsMargins(Gap, Gap, Gap / 2, Gap);
     cardLayout->addWidget(m_notice);
     cardLayout->addWidget(m_documents, 1);
+    cardLayout->addWidget(m_searchBar);
+    m_searchBar->hide();
 
     auto *area = new QWidget;
     auto *layout = new QVBoxLayout(area);
@@ -118,10 +146,11 @@ QWidget *MainWindow::createDocumentArea()
 
 std::expected<void, QString> MainWindow::openDocument(const QString &path, OpenIn target)
 {
-    const QString absolutePath = QFileInfo(path).absoluteFilePath();
+    const QString absolutePath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
     for (int tab = 0; tab < m_tabs->count(); ++tab) {
         if (viewAt(tab)->path() == absolutePath) {
             m_tabs->setCurrentIndex(tab);
+            viewAt(tab)->setFocus();
             return {};
         }
     }
@@ -145,6 +174,7 @@ std::expected<void, QString> MainWindow::openDocument(const QString &path, OpenI
     m_tabs->setTabText(tab, tabTitle(absolutePath));
     m_tabs->setTabToolTip(tab, absolutePath);
     updateCurrentDocument();
+    view->setFocus(); // las teclas de lectura sirven al momento
     return {};
 }
 
@@ -153,6 +183,10 @@ DocumentView *MainWindow::addTab()
     auto *view = new DocumentView;
     m_documents->addWidget(view);
     connect(view, &DocumentView::taskClicked, this, [this, view](int task) { toggleTask(view, task); });
+    connect(view, &DocumentView::linkClicked, this,
+            [this, view](const QUrl &url, bool newTab) { openLink(view, url, newTab); });
+    connect(view, &DocumentView::zoomRequested, this, &MainWindow::zoom);
+    view->setZoom(m_zoom);
 
     const int tab = m_tabs->addTab(icons::get(icons::Shape::Document), QString());
     m_tabs->setTabData(tab, QVariant::fromValue(view));
@@ -193,6 +227,62 @@ void MainWindow::reloadDocuments()
             view->refresh(*html);
     }
     updateCurrentDocument();
+}
+
+// El documento no es de confianza: solo se abren páginas web, correo y otros
+// Markdown. Un enlace a otro tipo de archivo podría ejecutar algo
+void MainWindow::openLink(DocumentView *view, const QUrl &url, bool newTab)
+{
+    static const QStringList webSchemes{QStringLiteral("http"), QStringLiteral("https"),
+                                        QStringLiteral("mailto")};
+    if (webSchemes.contains(url.scheme())) {
+        QDesktopServices::openUrl(url);
+        return;
+    }
+
+    const QString path = url.isLocalFile() ? QDir::cleanPath(url.toLocalFile()) : QString();
+    const QString section = url.fragment(QUrl::FullyDecoded);
+    if (path == view->path() && !newTab) {
+        view->scrollToSection(section);
+        return;
+    }
+    if (!Sidebar::isDocument(path)) {
+        QToolTip::showText(QCursor::pos(), QStringLiteral("Tirion solo abre enlaces web y documentos Markdown"), view);
+        return;
+    }
+    const auto opened = openDocument(path, newTab ? OpenIn::NewTab : OpenIn::CurrentTab);
+    if (!opened)
+        QMessageBox::warning(this, QFileInfo(path).fileName(), opened.error());
+    else if (!section.isEmpty())
+        currentView()->scrollToSection(section);
+}
+
+// Sin pasos, vuelve al tamaño normal
+void MainWindow::zoom(int steps)
+{
+    m_zoom = steps == 0 ? 100 : std::clamp(m_zoom + steps * ZoomStep, MinZoom, MaxZoom);
+    for (int tab = 0; tab < m_tabs->count(); ++tab)
+        viewAt(tab)->setZoom(m_zoom);
+}
+
+void MainWindow::search()
+{
+    if (DocumentView *view = currentView())
+        view->search(m_searchBar->text());
+    updateSearchResult();
+}
+
+void MainWindow::stepSearch(int step)
+{
+    if (DocumentView *view = currentView())
+        view->stepMatch(step);
+    updateSearchResult();
+}
+
+void MainWindow::updateSearchResult()
+{
+    const DocumentView *view = currentView();
+    m_searchBar->setResult(view ? view->searchResult() : QString());
 }
 
 void MainWindow::watch(const QString &path)
@@ -251,10 +341,14 @@ void MainWindow::switchTab(int step)
 void MainWindow::updateCurrentDocument()
 {
     DocumentView *view = currentView();
-    if (view)
+    if (view) {
         m_documents->setCurrentWidget(view);
-    else
+        if (view->searchText() != m_searchBar->text())
+            view->search(m_searchBar->text());
+    } else {
         m_documents->setCurrentIndex(0); // mensaje de ventana vacía
+    }
+    updateSearchResult();
     m_notice->setText(view ? view->notice() : QString());
     m_notice->setVisible(!m_notice->text().isEmpty());
     setWindowTitle(view ? QFileInfo(view->path()).fileName() : QString());

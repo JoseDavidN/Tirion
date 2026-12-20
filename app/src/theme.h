@@ -20,6 +20,9 @@ QString windowStyleSheet(const QPalette &palette);
 // Fondo de los bloques de código, que dibuja DocumentView
 QColor codeBackground(const QPalette &palette);
 
+// Fondo de las coincidencias de una búsqueda; la actual usa el color de selección
+QColor matchBackground(const QPalette &palette);
+
 // Hoja de estilo para las clases que genera render.rs
 QString documentStyleSheet(const QPalette &palette);
 

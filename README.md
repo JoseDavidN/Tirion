@@ -27,6 +27,11 @@ cmake --build build
 | Mostrar u ocultar el panel lateral | `Ctrl+B` o el botón a la izquierda de las pestañas |
 | Abrir en la pestaña actual | Clic en el panel, o `Intro` |
 | Abrir en otra pestaña | Clic central o `Ctrl`+clic |
+| Buscar | `Ctrl+F`; `Intro` y `Mayús+Intro` para avanzar y retroceder, `Esc` para cerrar |
+| Cambiar el tamaño | `Ctrl++`, `Ctrl+-`, `Ctrl+0` o `Ctrl`+rueda |
+| Moverse | `j` y `k`, `g` al principio, `G` al final |
+| Abrir un enlace en otra pestaña | Clic central o `Ctrl`+clic |
+| Salir | `q` |
 | Cambiar de pestaña | `Ctrl+Tab` |
 | Marcar o desmarcar una tarea | Clic en la casilla; se guarda en el archivo |
 | Cerrar la pestaña | `Ctrl+W` |

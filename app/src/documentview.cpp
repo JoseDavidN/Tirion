@@ -5,22 +5,30 @@
 #include <QAbstractTextDocumentLayout>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFontInfo>
+#include <QGuiApplication>
 #include <QImageReader>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTextTable>
+#include <QWheelEvent>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
 
 constexpr qreal DocumentMargin = 24;
 constexpr qreal CodeBlockRadius = 10;
-constexpr int TaskBoxWidth = 24;
-constexpr QLatin1StringView TaskAnchorPrefix("task-"); // lo genera render.rs
+constexpr int TaskBoxGap = 4;
+constexpr int LinesPerKey = 3;
+constexpr int MaxMatches = 1000; // resaltar más haría lenta la ventana
+constexpr QLatin1StringView TaskAnchorPrefix("task-"); // los dos los genera render.rs
+constexpr QLatin1StringView SectionAnchorPrefix("section-");
 constexpr int MaxImageWidth = 1600;
 constexpr int MaxImageHeight = 4000;
 
@@ -64,12 +72,22 @@ void findCodeBlocks(const QTextFrame &parent, QList<QTextTable *> &found)
 
 DocumentView::DocumentView(QWidget *parent)
     : QTextBrowser(parent)
+    , m_baseFontSize(QFontInfo(font()).pointSizeF())
 {
     setFrameShape(QFrame::NoFrame);
     setOpenLinks(false);
     setUndoRedoEnabled(false);
     viewport()->setAutoFillBackground(false); // el fondo es la tarjeta de la ventana
     document()->setDocumentMargin(DocumentMargin);
+
+    connect(this, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
+        const bool newTab = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);
+        emit linkClicked(document()->baseUrl().resolved(url), newTab);
+    });
+    // El destino se ve antes de pulsar
+    connect(this, &QTextBrowser::highlighted, this, [this](const QUrl &url) {
+        viewport()->setToolTip(url.toDisplayString());
+    });
 }
 
 void DocumentView::showDocument(const QString &path, const QString &html)
@@ -89,6 +107,103 @@ void DocumentView::refresh(const QString &html)
     if (verticalScrollBar()->maximum() < position)
         document()->documentLayout()->documentSize();
     verticalScrollBar()->setValue(position);
+}
+
+void DocumentView::setZoom(int percent)
+{
+    const QTextCursor top = cursorForPosition({0, 0});
+    QFont zoomed = font();
+    zoomed.setPointSizeF(m_baseFontSize * percent / 100);
+    setFont(zoomed);
+    // Todo cambia de altura: se vuelve a la línea que estaba arriba
+    if (verticalScrollBar()->value() > 0)
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + cursorRect(top).top());
+}
+
+void DocumentView::scrollToSection(const QString &section)
+{
+    if (section.isEmpty())
+        verticalScrollBar()->setValue(0);
+    else
+        scrollToAnchor(SectionAnchorPrefix + section.toLower());
+}
+
+void DocumentView::search(const QString &text)
+{
+    if (m_searchText.isEmpty())
+        m_searchOrigin = cursorForPosition({0, 0}).position(); // lo que se está leyendo
+    m_searchText = text;
+    findMatches();
+
+    const auto next = std::ranges::find_if(m_matches, [this](const QTextCursor &match) {
+        return match.selectionStart() >= m_searchOrigin;
+    });
+    m_currentMatch = next == m_matches.end() ? 0 : static_cast<int>(next - m_matches.begin());
+    stepMatch(0);
+}
+
+void DocumentView::stepMatch(int step)
+{
+    const int count = static_cast<int>(m_matches.size());
+    if (count > 0) {
+        m_currentMatch = (m_currentMatch + step + count) % count;
+        QTextCursor match = m_matches.at(m_currentMatch);
+        match.setPosition(match.selectionStart());
+        setTextCursor(match);
+        ensureCursorVisible();
+        if (step != 0)
+            m_searchOrigin = match.position();
+    }
+    highlightMatches();
+}
+
+QString DocumentView::searchResult() const
+{
+    if (m_searchText.isEmpty())
+        return {};
+    if (m_matches.isEmpty())
+        return QStringLiteral("Sin resultados");
+    const QString more = m_matches.size() == MaxMatches ? QStringLiteral("+") : QString();
+    return QStringLiteral("%1 de %2%3").arg(m_currentMatch + 1).arg(m_matches.size()).arg(more);
+}
+
+void DocumentView::findMatches()
+{
+    m_matches.clear();
+    if (m_searchText.isEmpty())
+        return;
+    // Hacia delante y luego desde el principio: si se llega al máximo, las que se
+    // descartan son las más alejadas
+    const int origin = std::min(m_searchOrigin, document()->characterCount() - 1);
+    QTextCursor match = document()->find(m_searchText, origin);
+    while (!match.isNull() && m_matches.size() < MaxMatches) {
+        m_matches.append(match);
+        match = document()->find(m_searchText, match);
+    }
+    const qsizetype ahead = m_matches.size();
+    match = document()->find(m_searchText);
+    while (!match.isNull() && match.selectionStart() < origin && m_matches.size() < MaxMatches) {
+        m_matches.append(match);
+        match = document()->find(m_searchText, match);
+    }
+    std::rotate(m_matches.begin(), m_matches.begin() + ahead, m_matches.end());
+}
+
+void DocumentView::highlightMatches()
+{
+    QList<QTextEdit::ExtraSelection> selections;
+    selections.reserve(m_matches.size());
+    for (const QTextCursor &match : std::as_const(m_matches)) {
+        QTextCharFormat format;
+        if (selections.size() == m_currentMatch) {
+            format.setBackground(palette().color(QPalette::Highlight));
+            format.setForeground(palette().color(QPalette::HighlightedText));
+        } else {
+            format.setBackground(theme::matchBackground(palette()));
+        }
+        selections.append({match, format});
+    }
+    setExtraSelections(selections);
 }
 
 QVariant DocumentView::loadResource(int type, const QUrl &url)
@@ -144,6 +259,12 @@ void DocumentView::mouseMoveEvent(QMouseEvent *event)
 
 void DocumentView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::MiddleButton) {
+        const QString link = anchorAt(event->position().toPoint());
+        if (!link.isEmpty())
+            emit linkClicked(document()->baseUrl().resolved(QUrl(link)), true);
+        return;
+    }
     if (!m_pressedTask) {
         QTextBrowser::mouseReleaseEvent(event);
         return;
@@ -151,6 +272,40 @@ void DocumentView::mouseReleaseEvent(QMouseEvent *event)
     const std::optional<int> pressed = std::exchange(m_pressedTask, std::nullopt);
     if (taskAt(event->position().toPoint()) == pressed)
         emit taskClicked(*pressed);
+}
+
+void DocumentView::wheelEvent(QWheelEvent *event)
+{
+    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
+        QTextBrowser::wheelEvent(event);
+        return;
+    }
+    // Los paneles táctiles envían muchos giros pequeños: se suman hasta un paso
+    m_wheelAngle += event->angleDelta().y();
+    const int steps = m_wheelAngle / QWheelEvent::DefaultDeltasPerStep;
+    m_wheelAngle %= QWheelEvent::DefaultDeltasPerStep;
+    if (steps != 0)
+        emit zoomRequested(steps);
+}
+
+void DocumentView::keyPressEvent(QKeyEvent *event)
+{
+    QScrollBar *scroll = verticalScrollBar();
+    const QString key = event->text();
+    if (key == QLatin1String("j")) {
+        scroll->setValue(scroll->value() + fontMetrics().height() * LinesPerKey);
+    } else if (key == QLatin1String("k")) {
+        scroll->setValue(scroll->value() - fontMetrics().height() * LinesPerKey);
+    } else if (key == QLatin1String("g")) {
+        scroll->setValue(0);
+    } else if (key == QLatin1String("G")) {
+        document()->documentLayout()->documentSize(); // termina de calcular el final
+        scroll->setValue(scroll->maximum());
+    } else if (key == QLatin1String("q")) {
+        window()->close();
+    } else {
+        QTextBrowser::keyPressEvent(event);
+    }
 }
 
 // Número de la tarea cuya casilla está en ese punto de la vista
@@ -162,7 +317,8 @@ std::optional<int> DocumentView::taskAt(const QPoint &point) const
 
     // Qt dibuja la casilla a la izquierda de la primera línea
     const QRect textStart = cursorRect(QTextCursor(block));
-    const QRect box(textStart.left() - TaskBoxWidth, textStart.top(), TaskBoxWidth, textStart.height());
+    const int width = fontMetrics().height() + TaskBoxGap;
+    const QRect box(textStart.left() - width, textStart.top(), width, textStart.height());
     if (!box.contains(point))
         return {};
 
@@ -214,6 +370,14 @@ void DocumentView::applyHtml()
     // Qt solo usa la hoja de estilo al interpretar el HTML
     document()->setDefaultStyleSheet(theme::documentStyleSheet(palette()));
     m_codeBlocks.clear();
+    m_matches.clear();
+    setExtraSelections({});
     setHtml(m_html);
     findCodeBlocks(*document()->rootFrame(), m_codeBlocks);
+
+    if (!m_searchText.isEmpty()) {
+        findMatches();
+        m_currentMatch = std::clamp(m_currentMatch, 0, std::max(0, static_cast<int>(m_matches.size()) - 1));
+        highlightMatches();
+    }
 }

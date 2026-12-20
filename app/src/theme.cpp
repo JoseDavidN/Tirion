@@ -15,6 +15,7 @@ constexpr float BorderStrength = 0.25F;
 constexpr float QuoteTextStrength = 0.75F;
 constexpr float HoverStrength = 0.08F;
 constexpr float SelectionStrength = 0.3F;
+constexpr float MatchStrength = 0.4F;
 
 // Giros de tono desde el acento. Con el violeta de Amatista dan violeta, rosa,
 // cian, verde, ámbar y azul
@@ -93,6 +94,11 @@ QColor codeBackground(const QPalette &palette)
     return palette.color(QPalette::Window);
 }
 
+QColor matchBackground(const QPalette &palette)
+{
+    return blend(palette.color(QPalette::Base), palette.color(QPalette::Highlight), MatchStrength);
+}
+
 QString windowStyleSheet(const QPalette &palette)
 {
     const QColor window = palette.color(QPalette::Window);
@@ -101,6 +107,7 @@ QString windowStyleSheet(const QPalette &palette)
     return QStringLiteral(
                "#card { background: %1; border-radius: 14px; }"
                "#notice { background: %4; color: %2; border-radius: 8px; padding: 6px 10px; }"
+               "#searchBar QLineEdit { background: %3; color: %2; border: none; border-radius: 8px; padding: 6px 10px; }"
                "QTreeView { background: transparent; border: none; outline: none; padding: 8px 0 8px 8px; }"
                "QTreeView::item { padding: 5px 6px; border-radius: 8px; color: %2; }"
                "QTreeView::item:hover { background: %3; }"

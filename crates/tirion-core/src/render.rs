@@ -3,6 +3,8 @@
 //! El resultado no lleva colores ni medidas: usa clases (`code`, `quote`, `grid`)
 //! a las que la ventana da estilo con la paleta del sistema.
 
+use std::collections::HashMap;
+
 use pulldown_cmark::{Alignment, Event, HeadingLevel, OffsetIter, Options, Parser, Tag, TagEnd};
 
 /// Niveles de anidamiento que se dibujan. Qt recorre el documento de forma
@@ -30,6 +32,8 @@ pub fn render(markdown: &str) -> Rendered {
         item_class_at: 0,
         table: Table::default(),
         tasks: Vec::new(),
+        heading: None,
+        slugs: HashMap::new(),
     };
     renderer.run();
     Rendered {
@@ -46,6 +50,13 @@ struct Table {
     in_head: bool,
 }
 
+/// Título que se está escribiendo.
+struct Heading {
+    /// Posición del HTML donde va el ancla, que depende del texto completo.
+    anchor_at: usize,
+    text: String,
+}
+
 struct Renderer<'a> {
     events: OffsetIter<'a>,
     html: String,
@@ -57,6 +68,9 @@ struct Renderer<'a> {
     item_class_at: usize,
     table: Table,
     tasks: Vec<usize>,
+    heading: Option<Heading>,
+    /// Veces que ha salido cada ancla de sección.
+    slugs: HashMap<String, usize>,
 }
 
 impl<'a> Renderer<'a> {
@@ -65,8 +79,13 @@ impl<'a> Renderer<'a> {
             match event {
                 Event::Start(tag) => self.start(tag),
                 Event::End(tag) => self.end(tag),
-                Event::Text(text) | Event::InlineHtml(text) => push_escaped(&mut self.html, &text),
+                Event::Text(text) => {
+                    self.add_heading_text(&text);
+                    push_escaped(&mut self.html, &text);
+                }
+                Event::InlineHtml(text) => push_escaped(&mut self.html, &text),
                 Event::Code(text) => {
+                    self.add_heading_text(&text);
                     self.html.push_str("<code>");
                     push_escaped(&mut self.html, &text);
                     self.html.push_str("</code>");
@@ -104,6 +123,10 @@ impl<'a> Renderer<'a> {
                 self.html.push('<');
                 self.html.push_str(heading_name(level));
                 self.html.push('>');
+                self.heading = Some(Heading {
+                    anchor_at: self.html.len(),
+                    text: String::new(),
+                });
             }
             Tag::BlockQuote(_) => {
                 self.block_depth += 1;
@@ -157,6 +180,7 @@ impl<'a> Renderer<'a> {
         match tag {
             TagEnd::Paragraph | TagEnd::HtmlBlock => self.html.push_str("</p>"),
             TagEnd::Heading(level) => {
+                self.insert_heading_anchor();
                 self.html.push_str("</");
                 self.html.push_str(heading_name(level));
                 self.html.push('>');
@@ -193,6 +217,29 @@ impl<'a> Renderer<'a> {
             TagEnd::Link => self.html.push_str("</a>"),
             _ => {}
         }
+    }
+
+    fn add_heading_text(&mut self, text: &str) {
+        if let Some(heading) = &mut self.heading {
+            heading.text.push_str(text);
+        }
+    }
+
+    /// Pone al título el ancla `section-…` a la que llevan los enlaces `#…`.
+    fn insert_heading_anchor(&mut self) {
+        let Some(heading) = self.heading.take() else {
+            return;
+        };
+        let mut slug = slug(&heading.text);
+        let repeated = self.slugs.entry(slug.clone()).or_default();
+        if *repeated > 0 {
+            slug.push_str(&format!("-{repeated}"));
+        }
+        *repeated += 1;
+        self.html.insert_str(
+            heading.anchor_at,
+            &format!("<a name=\"section-{slug}\"></a>"),
+        );
     }
 
     /// Abre una lista, un elemento o una cita. Pasado el límite solo separa líneas.
@@ -301,6 +348,21 @@ fn image_source(url: &str) -> ImageSource {
     }
 }
 
+/// Nombre de una sección en los enlaces, con las reglas de GitHub. Solo contiene
+/// letras, números, `-` y `_`.
+fn slug(text: &str) -> String {
+    text.trim()
+        .chars()
+        .filter_map(|character| match character {
+            ' ' => Some('-'),
+            '-' | '_' => Some(character),
+            _ if character.is_alphanumeric() => Some(character),
+            _ => None,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn heading_name(level: HeadingLevel) -> &'static str {
     match level {
         HeadingLevel::H1 => "h1",
@@ -342,8 +404,21 @@ mod tests {
     fn renders_headings_and_inline_styles() {
         assert_eq!(
             to_html("## Uno\n\n**a** *b* ~~c~~ `d<e`"),
-            "<h2>Uno</h2><p><strong>a</strong> <em>b</em> <s>c</s> <code>d&lt;e</code></p>"
+            "<h2><a name=\"section-uno\"></a>Uno</h2><p><strong>a</strong> <em>b</em> <s>c</s> <code>d&lt;e</code></p>"
         );
+    }
+
+    #[test]
+    fn names_sections_like_github() {
+        assert_eq!(slug("1. ¿Qué es `nftables`?"), "1-qué-es-nftables");
+        assert_eq!(slug("13. Servidor / router"), "13-servidor--router");
+        assert_eq!(slug("🎯 Objetivos"), "-objetivos");
+        assert_eq!(slug("a_b \"<x>\""), "a_b-x");
+
+        let html = to_html("# A `b`\n\n# A b\n\n# A b");
+        for name in ["section-a-b", "section-a-b-1", "section-a-b-2"] {
+            assert!(html.contains(&format!("<a name=\"{name}\"></a>")));
+        }
     }
 
     #[test]
