@@ -506,7 +506,7 @@ private slots:
         QVERIFY2(timer.elapsed() < 2000, qPrintable(QString::number(timer.elapsed())));
         view.show();
         view.scrollToSection(QStringLiteral("sección-7000"));
-        QVERIFY(view.cursorForPosition({30, 30}).block().text().contains(QStringLiteral("7000")));
+        QVERIFY(view.cursorForPosition({30, 10}).block().text().contains(QStringLiteral("7000")));
     }
 
     void survivesDeepNesting()

@@ -85,7 +85,9 @@ if(BUILD_TESTING)
     qt_add_executable(tst_app app/tests/tst_app.cpp)
     target_link_libraries(tst_app PRIVATE tirion_app Qt6::Test)
     add_test(NAME app COMMAND tst_app)
-    set_tests_properties(app PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Sin el tema ni los atajos del escritorio: el resultado es igual en cualquier equipo
+    set_tests_properties(app PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=;XDG_CURRENT_DESKTOP=")
     add_test(NAME core
         COMMAND ${CARGO} test --locked --quiet --workspace --target-dir ${cargo_target_dir}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}

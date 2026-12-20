@@ -68,7 +68,8 @@ MainWindow::MainWindow(QWidget *parent)
         auto *shortcut = new QShortcut(keys, this);
         connect(shortcut, &QShortcut::activated, this, action);
     };
-    addShortcut(QKeySequence::Close, [this] { closeTab(m_tabs->currentIndex()); });
+    // QKeySequence::Close es Ctrl+F4 en algunos escritorios
+    addShortcut(Qt::CTRL | Qt::Key_W, [this] { closeTab(m_tabs->currentIndex()); });
     addShortcut(Qt::CTRL | Qt::Key_Tab, [this] { switchTab(1); });
     addShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab, [this] { switchTab(-1); });
 
