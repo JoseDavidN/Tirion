@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "tirion-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notify",
  "pulldown-cmark",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "tirion-ffi"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "tirion-core",
 ]

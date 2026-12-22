@@ -13,8 +13,10 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QTextBlock>
+#include <QTextFrame>
 #include <QTextTable>
 #include <QWheelEvent>
 
@@ -24,6 +26,9 @@
 namespace {
 
 constexpr qreal DocumentMargin = 24;
+// Ancho máximo del texto, en caracteres: las líneas más largas cansan al leer.
+// Crece con el zoom porque se mide con la letra actual
+constexpr int MaxLineCharacters = 100;
 constexpr qreal CodeBlockRadius = 10;
 constexpr int TaskBoxGap = 4;
 constexpr int LinesPerKey = 3;
@@ -111,6 +116,7 @@ void DocumentView::setZoom(int percent)
     const QTextCursor top = cursorForPosition({0, 0});
     QFont zoomed = font();
     zoomed.setPointSizeF(m_baseFontSize * percent / 100);
+    centerText(zoomed, width());
     setFont(zoomed);
     // Todo cambia de altura: se vuelve a la línea que estaba arriba
     if (verticalScrollBar()->value() > 0)
@@ -250,6 +256,41 @@ void DocumentView::changeEvent(QEvent *event)
     QTextBrowser::changeEvent(event);
     if (event->type() == QEvent::PaletteChange && !m_html.isEmpty())
         refresh(m_html);
+    // La letra del sistema: Qt ya repartió el texto con el ancho anterior
+    else if (event->type() == QEvent::FontChange && centerText(font(), width()))
+        document()->setTextWidth(viewport()->width());
+}
+
+bool DocumentView::event(QEvent *event)
+{
+    // Qt solo atiende la rueda sobre el texto; también se desplaza desde los márgenes
+    if (event->type() == QEvent::Wheel) {
+        wheelEvent(static_cast<QWheelEvent *>(event));
+        return true;
+    }
+    return QTextBrowser::event(event);
+}
+
+void DocumentView::resizeEvent(QResizeEvent *event)
+{
+    // También llega el de la zona visible, con su tamaño: se usa siempre el del widget
+    centerText(font(), width());
+    QTextBrowser::resizeEvent(event);
+}
+
+bool DocumentView::centerText(const QFont &font, int width)
+{
+    // Se estrecha la zona visible y no el documento: así la barra de
+    // desplazamiento sigue en el borde. Qt reparte el texto al cambiar el
+    // tamaño o la letra, así que el margen se calcula antes, con los valores nuevos
+    const int maxWidth = QFontMetrics(font).averageCharWidth() * MaxLineCharacters;
+    // Sin contar la barra de desplazamiento: aparece o desaparece según el
+    // margen, y el margen no puede depender de ella
+    const int side = std::max(0, (width - maxWidth) / 2);
+    if (viewportMargins().left() == side)
+        return false;
+    setViewportMargins(side, 0, side, 0);
+    return true;
 }
 
 void DocumentView::mousePressEvent(QMouseEvent *event)

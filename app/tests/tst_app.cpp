@@ -149,6 +149,47 @@ private slots:
         QCOMPARE(tabs->count(), 0);
     }
 
+    void centersText()
+    {
+        DocumentView view;
+        show(view, "```\n" + QByteArray(300, 'x') + "\n```");
+        // El texto se reparte en el ancho visible: nada queda cortado
+        const auto fits = [&view] {
+            return view.document()->size().width() <= view.viewport()->width() + 1;
+        };
+        const auto margins = [&view] {
+            const QRect area = view.viewport()->geometry();
+            return std::pair(area.left(), view.width() - area.right() - 1);
+        };
+        view.resize(400, 300);
+        view.show();
+        QCOMPARE(margins().first, 0); // ventana estrecha: solo el margen del documento
+        view.resize(3000, 300);
+        const auto [left, right] = margins();
+        QVERIFY(left > 500);
+        QVERIFY(std::abs(left - right) <= view.verticalScrollBar()->width() + 1);
+        QVERIFY(fits());
+
+        // La rueda también desplaza desde el margen
+        show(view, QByteArray("línea\n\n").repeated(200));
+        const QPointF margin(left / 2, 150);
+        QWheelEvent wheel(margin, view.mapToGlobal(margin), {}, {0, -120}, Qt::NoButton, {},
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(&view, &wheel);
+        QVERIFY(view.verticalScrollBar()->value() > 0);
+
+        // Con más zoom, la línea es más ancha
+        view.setZoom(150);
+        QVERIFY(margins().first < left - 100);
+        QVERIFY(fits());
+        // La letra del sistema
+        QFont small = view.font();
+        small.setPointSizeF(small.pointSizeF() / 2);
+        view.setFont(small);
+        QVERIFY(margins().first > left);
+        QVERIFY(fits());
+    }
+
     void drawsCodeBlockBackground()
     {
         MainWindow window;

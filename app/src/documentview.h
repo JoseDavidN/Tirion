@@ -42,16 +42,20 @@ signals:
 
 protected:
     QVariant loadResource(int type, const QUrl &url) override;
+    bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
     void applyHtml();
+    // Devuelve si cambió el margen
+    bool centerText(const QFont &font, int width);
     void scrollTo(int position);
     void findMatches();
     void highlightMatches();
